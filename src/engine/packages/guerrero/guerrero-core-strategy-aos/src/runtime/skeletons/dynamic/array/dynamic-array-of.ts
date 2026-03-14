@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,175 +8,242 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core-strategy-aos/src/runtime/skeletons/dynamic/array/dynamic-array-of.ts
  */
 
-import type { Pointer, IView, IViewConstructor, IHashable } from '@eldritch-engine/type-utils/guerrero/index';
-import type { IGuerreroArray } from '@eldritch-engine/type-utils/guerrero/interfaces';
-
-import { TlsfAllocator } from '@eldritch-engine/guerrero-core/runtime/allocator/allocator';
-import { GLOBAL_NULL_POINTER } from '@eldritch-engine/guerrero-core/runtime/allocator/constants';
+import type { Pointer, IView, IViewConstructor, IAllocator } from '@eldritch-engine/type-utils/guerrero/index';
 
 import { DynamicArray } from '@self/runtime/skeletons/dynamic/array/dynamic-array';
 
-export class DynamicArrayOf<
-   T extends IView & { $copy_from(source: T): void; free?(): void; }
-> extends DynamicArray<T, T> {
+export class DynamicArrayOf<T extends IView & { z_$copy_from(source: T): void; free?(): void; }> extends DynamicArray<T, T> {
+   z_$scratch_view!: T;
+   z_$view_cache: (T | undefined)[] = [];
 
    constructor(
       buffer: ArrayBufferLike,
       byte_offset: Pointer,
-      allocator: TlsfAllocator,
+      allocator: IAllocator,
       //
-      element_constructor: IViewConstructor<T>,
+      owner_constructor: IViewConstructor<IView> | undefined,
+      owner_allocation_ptr: Pointer | undefined,
       //
-      owner_constructor?: IViewConstructor<IView>,
-      owner_allocation_ptr?: Pointer,
+      is_new_instance: boolean,
       //
-      is_new_instance: boolean = false
+      element_constructor: IViewConstructor<T>
    ) {
       super(
          buffer,
          byte_offset,
          allocator,
          //
-         element_constructor,
-         // 
          owner_constructor,
          owner_allocation_ptr,
          //
-         is_new_instance
+         is_new_instance,
+         //
+         element_constructor
       );
 
-      return new Proxy(this, DynamicArray.$create_proxy_handler()) as DynamicArrayOf<T>;
+      this.z_$scratch_view = new this.z_$value_constructor(
+         this.z_$allocator!.buffer,
+         0,
+         this.z_$allocator,
+         //
+         undefined,
+         undefined,
+         //
+         false
+      );
    }
 
-   override get(
-      index: number
-   ): T | undefined {
-      return this.$get_element_view(index);
+   get z_$s_view(): T {
+      return this.z_$scratch_view;
    }
 
-   override set(
-      index: number,
-      value: T
-   ): boolean {
-      const view = this.$get_element_view(index);
-
-      if (view) {
-         view.$copy_from(value);
-
-         return true;
-      }
-
-      return false;
-   }
-
-   override push(
-      ...values: T[]
-   ): number {
-      for (const value of values) {
-         const new_slot = this.$push_new_slot();
-
-         new_slot.$copy_from(value);
-      }
-
-      return this.length;
-   }
-
-   override pop(): T | undefined {
-      const current_length = this.length;
-
-      if (current_length === 0) {
+   /** @internal */
+   z_$get_element_view(index: number): T | undefined {
+      if (
+         index < 0
+         || index >= this.length
+      ) {
          return;
       }
 
-      const last_element_view = this.$get_element_view(current_length - 1)!;
+      const elements_ptr = this.z_$get_elements_buffer_ptr();
+      const offset = elements_ptr + (index * this.z_$value_schema.total_size);
 
-      this.$set_length(current_length - 1);
+      let view = this.z_$view_cache[index];
 
-      return last_element_view;
+      if (!view) {
+         view = new this.z_$value_constructor(
+            this.z_$allocator!.buffer,
+            offset,
+            this.z_$allocator,
+            //
+            this.constructor as IViewConstructor,
+            this.z_$control_block_ptr
+         );
+
+         this.z_$view_cache[index] = view;
+      } else {
+         view.z_$byte_offset = offset;
+      }
+
+      return view;
    }
 
-   override indexOf(
-      search_element: T,
-      from_index?: number
-   ): number {
-      const start = from_index ?? 0;
-      const has_equals = typeof (search_element as T & IHashable).$equals === 'function';
+   get(index: number): T | undefined {
+      if (!this.has(index)) {
+         return;
+      }
 
-      for (let i = start; i < this.length; i++) {
-         const element_view = this.$get_element_view(i)!;
+      return this.z_$read_public(index);
+   }
 
-         if (has_equals) {
-            if ((element_view as T & IHashable).$equals(search_element as T & IHashable)) {
-               return i;
-            }
-         } else {
-            const size = this.__value_schema.total_size;
-            const source_bytes = new Uint8Array(search_element.__buffer, search_element.__byte_offset, size);
-            const target_bytes = new Uint8Array(element_view.__buffer, element_view.__byte_offset, size);
+   set(index: number, value: T): boolean {
+      if (index >= this.length) {
+         this.length = index + 1;
+      }
 
-            let match = true;
+      this.z_$write_public(index, value);
 
-            for (let j = 0; j < size; j++) {
-               if (source_bytes[j] !== target_bytes[j]) {
-                  match = false;
+      return true;
+   }
 
-                  break;
-               }
-            }
+   emplace(index?: number): T {
+      if (index == null) {
+         const current_len = this.length;
+         this.length = current_len + 1;
 
-            if (match) {
-               return i;
-            }
+         return this.z_$read_public(current_len)!;
+      }
+
+      if (index >= this.length) {
+         this.length = index + 1;
+      }
+
+      return this.z_$read_public(index)!;
+   }
+
+   z_$read_public(index: number): T | undefined {
+      return this.z_$get_element_view(index);
+   }
+
+   z_$write_public(index: number, value: T): void {
+      const elements_ptr = this.z_$get_elements_buffer_ptr();
+
+      if (elements_ptr === 0) {
+         return;
+      }
+
+      this.z_$s_view.z_$byte_offset = elements_ptr + (index * this.z_$value_schema.total_size);
+      this.z_$s_view.z_$copy_from(value);
+   }
+
+   z_$free_element_at(index: number): void {
+      const elements_ptr = this.z_$get_elements_buffer_ptr();
+
+      if (elements_ptr === 0) {
+         return;
+      }
+
+      const stride = this.z_$value_schema.total_size;
+      const element_offset = elements_ptr + (index * stride);
+
+      this.z_$s_view.z_$byte_offset = element_offset;
+      this.z_$s_view.free?.();
+
+      this.z_$h_views.u8.fill(0, element_offset, element_offset + stride);
+   }
+
+   z_$materialize_public(index: number): T {
+      const source = this.z_$read_public(index)!;
+      const new_instance = this.z_$allocator!.create(this.z_$value_constructor);
+
+      new_instance.z_$copy_from(source);
+
+      return new_instance;
+   }
+
+   override each(callback: (value: T, index: number) => void): void {
+      const elements_ptr = this.z_$get_elements_buffer_ptr();
+
+      for (let i = 0; i < this.length; i++) {
+         this.z_$s_view.z_$byte_offset = elements_ptr + (i * this.z_$value_schema.total_size);
+
+         callback(this.z_$s_view, i);
+      }
+   }
+
+   override *values(): IterableIterator<T> {
+      const elements_ptr = this.z_$get_elements_buffer_ptr();
+
+      for (let i = 0; i < this.length; i++) {
+         this.z_$s_view.z_$byte_offset = elements_ptr + (i * this.z_$value_schema.total_size);
+
+         yield this.z_$s_view;
+      }
+   }
+
+   override *entries(): IterableIterator<[number, T]> {
+      const elements_ptr = this.z_$get_elements_buffer_ptr();
+
+      for (let i = 0; i < this.length; i++) {
+         this.z_$s_view.z_$byte_offset = elements_ptr + (i * this.z_$value_schema.total_size);
+
+         yield [i, this.z_$s_view];
+      }
+   }
+
+   z_$hash(): number {
+      let hash = 17;
+
+      const elements_ptr = this.z_$get_elements_buffer_ptr();
+
+      if (elements_ptr === 0) {
+         return hash;
+      }
+
+      for (let i = 0; i < this.length; i++) {
+         this.z_$s_view.z_$byte_offset = elements_ptr + (i * this.z_$value_schema.total_size);
+
+         // @ts-expect-error
+         hash = (Math.imul(31, hash) + (this.z_$s_view.z_$hash?.() ?? 0)) | 0;
+      }
+
+      return hash;
+   }
+
+   z_$equals(other: this | ArrayLike<T>): boolean {
+      if (
+         other == null
+         || typeof other.length !== 'number'
+      ) {
+         return false;
+      }
+
+      if (this.length !== other.length) {
+         return false;
+      }
+
+      const elements_ptr = this.z_$get_elements_buffer_ptr();
+      // @ts-expect-error
+      const is_other_view = typeof other.get === 'function';
+
+      for (let i = 0; i < this.length; i++) {
+         this.z_$s_view.z_$byte_offset = elements_ptr + (i * this.z_$value_schema.total_size);
+
+         const other_val = is_other_view
+            // @ts-expect-error
+            ? other.get(i)
+            : other[i];
+
+         if (
+            !other_val
+            // @ts-expect-error
+            || !this.z_$s_view.z_$equals(other_val)
+         ) {
+            return false;
          }
       }
 
-      return -1;
+      return true;
    }
-
-   override $copy_from(
-      source: this | Iterable<T>
-   ): void {
-      while (this.length > 0) {
-         this.pop()?.free?.();
-      }
-
-      for (const val of source) {
-         this.push(val);
-      }
-   }
-
-   override free(): void {
-      const ptr = this.$control_block_ptr;
-
-      if (ptr === GLOBAL_NULL_POINTER) {
-         return;
-      }
-
-      const len = this.length;
-
-      for (let i = 0; i < len; i++) {
-         const element = this.$get_element_view(i);
-
-         element?.free?.();
-      }
-
-      const elements_ptr = this.$get_elements_buffer_ptr();
-
-      if (elements_ptr !== GLOBAL_NULL_POINTER) {
-         this.__allocator.free(elements_ptr);
-      }
-
-      this.__allocator.free(ptr);
-      this.$control_block_ptr = GLOBAL_NULL_POINTER;
-   }
-
-   override *[Symbol.iterator](): IterableIterator<T> {
-      for (let i = 0; i < this.length; i++) {
-         yield this.get(i)!;
-      }
-   }
-}
-
-export interface DynamicArrayOf<T extends IView & { $copy_from(source: T): void; free?(): void; }> extends IGuerreroArray<T> {
-   [index: number]: T | undefined;
 }

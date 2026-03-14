@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -13,6 +13,7 @@ import { DirectiveError, type PluginLogicSettings, type WarnCallback } from '@se
 import { IfdefParser } from '@self/parser';
 import { IfdefProcessor } from '@self/processor';
 import { IfdefRenderer } from '@self/renderer';
+import { get_merged_variables } from '@self/rules';
 
 /**
  * main processing function. acts as a facade that orchestrates the ifdef pipeline
@@ -27,6 +28,18 @@ export function format_content_stack(
 ): string {
    try {
       const reg_exp: RegExp = settings.reg_exp ?? REG_EXPS.triple;
+
+      if (
+         settings.package_name
+         && settings.ifdef_rules
+         && settings.ifdef_rules.length > 0
+      ) {
+         settings.variables = get_merged_variables(
+            settings.package_name,
+            settings.variables ?? {},
+            settings.ifdef_rules
+         );
+      }
 
       const parser = new IfdefParser(reg_exp);
       const processor = new IfdefProcessor(settings, file_path, warn_fn);
@@ -52,6 +65,7 @@ export function format_content_stack(
                e.lineText = lines[e.line];
             }
          }
+
          throw e;
       } else {
          const lines = source_text.split(/\r?\n/);

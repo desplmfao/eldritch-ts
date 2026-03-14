@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -199,7 +199,7 @@ export function huffman_encode(text: string): HuffmanEncoded {
       }
 
       for (const bit_char of code) {
-         current_byte = (current_byte << 1) | (bit_char === '1' ? 1 : 0);
+         current_byte = (current_byte * 2) | (bit_char === '1' ? 1 : 0);
          bits_in_current++;
          total_bits++;
 

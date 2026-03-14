@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -39,12 +39,52 @@ interface CategoryMetrics {
    files: string[];
 }
 
-function categorize_file(file_path: string): string {
+const package_name_cache = new Map<string, string | undefined>();
+
+async function get_package_name(file_path: string): Promise<string | undefined> {
+   let current_dir = path.dirname(file_path);
+
+   const { root } = path.parse(current_dir);
+
+   while (
+      current_dir !== root
+      && current_dir.startsWith(project_root)
+   ) {
+      if (package_name_cache.has(current_dir)) {
+         return package_name_cache.get(current_dir)!;
+      }
+
+      const pkg_path = path.join(current_dir, 'package.json');
+
+      try {
+         const content = await fs.readFile(pkg_path, 'utf-8');
+         const pkg = JSON.parse(content);
+
+         if (pkg.name) {
+            package_name_cache.set(current_dir, pkg.name);
+
+            return pkg.name;
+         }
+      } catch {
+         // nop
+      }
+
+      current_dir = path.dirname(current_dir);
+   }
+
+   return;
+}
+
+function categorize_file(file_path: string, package_name?: string): string {
    const relative_path = path.relative(project_root, file_path);
 
    if (
       relative_path.includes(path.join(path.sep, 'tests', path.sep))
       || relative_path.endsWith('.test.ts')
+      || (
+         package_name
+         && package_name.endsWith('-tests')
+      )
    ) {
       return 'tests';
    }
@@ -74,6 +114,7 @@ function categorize_file(file_path: string): string {
 
    if (
       relative_path.startsWith('.github')
+      || relative_path.startsWith('.vscode')
       || [
          'package.json',
          'tsconfig.json',
@@ -84,6 +125,8 @@ function categorize_file(file_path: string): string {
          'LICENSE',
          'typedoc.base.json',
          'pnpm-workspace.yaml',
+         'pnpm-lock.yaml',
+         'bun.lockb',
       ].includes(path.basename(relative_path))
    ) {
       return 'configuration';
@@ -145,9 +188,70 @@ function format_size(bytes: number): string {
    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
 }
 
+async function load_gitignore_patterns(root: string): Promise<string[]> {
+   try {
+      const gitignore_path = path.join(root, '.gitignore');
+      const content = await fs.readFile(gitignore_path, 'utf-8');
+
+      return content
+         .split('\n')
+         .map(line => line.trim())
+         .filter(line => line && !line.startsWith('#'))
+         .flatMap(line => {
+            if (line.startsWith('!')) {
+               return [];
+            }
+
+            const patterns: string[] = [];
+            let clean = line;
+            let anchored = false;
+
+            if (clean.startsWith('/')) {
+               clean = clean.slice(1);
+               anchored = true;
+            }
+
+            if (clean.endsWith('/')) {
+               patterns.push(`${clean}**`);
+
+               if (!anchored) {
+                  patterns.push(`**/${clean}**`);
+               }
+            } else {
+               patterns.push(clean);
+
+               if (
+                  !clean.includes('*')
+                  && !clean.includes('.')
+               ) {
+                  patterns.push(`${clean}/**`);
+               }
+
+               if (!anchored) {
+                  patterns.push(`**/${clean}`);
+
+                  if (
+                     !clean.includes('*')
+                     && !clean.includes('.')
+                  ) {
+                     patterns.push(`**/${clean}/**`);
+                  }
+               }
+            }
+
+            return patterns;
+         });
+   } catch {
+      return [];
+   }
+}
+
 async function analyze_codebase() {
    const glob = new Glob(scan_patterns.join(' '));
-   const exclude_globs = exclude_patterns.map(p => new Glob(p));
+
+   const gitignore_patterns = await load_gitignore_patterns(project_root);
+   const combined_exclude_patterns = [...exclude_patterns, ...gitignore_patterns];
+   const exclude_globs = combined_exclude_patterns.map(p => new Glob(p));
 
    const all_files = await Array.fromAsync(
       glob.scan({
@@ -159,7 +263,9 @@ async function analyze_codebase() {
 
    const files_to_process = all_files.filter(
       (file_path) => {
-         return !exclude_globs.some((exclude_glob) => exclude_glob.match(file_path));
+         const rel_path = path.relative(project_root, file_path);
+
+         return !exclude_globs.some((exclude_glob) => exclude_glob.match(rel_path));
       }
    );
 
@@ -181,7 +287,8 @@ async function analyze_codebase() {
    };
 
    for (const file_path of files_to_process) {
-      const category_name = categorize_file(file_path);
+      const package_name = await get_package_name(file_path);
+      const category_name = categorize_file(file_path, package_name);
       const category = get_or_create_category(category_name);
 
       category.file_count++;

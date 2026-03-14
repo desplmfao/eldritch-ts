@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -10,8 +10,8 @@
 
 import { EPSILON } from '@self/common';
 
-import { Vec2 } from '@self/cpu/vec2';
-import type { Mat3 } from '@self/cpu/mat3';
+import type { Mat3Like } from '@self/cpu/mat3';
+import type { Vec2Like } from '@self/cpu/vec2';
 
 /**
  * sets the components of a vec2 to the given values
@@ -22,13 +22,14 @@ import type { Mat3 } from '@self/cpu/mat3';
  *
  * @returns `out`
  */
-export function set(
-   out: Vec2,
+export function set<T extends Vec2Like>(
+   out: T,
+   //
    x: number,
    y: number,
-): Vec2 {
-   out.x = x;
-   out.y = y;
+): T {
+   out[0] = x;
+   out[1] = y;
 
    return out;
 }
@@ -42,13 +43,14 @@ export function set(
  *
  * @returns `out`
  */
-export function add(
-   out: Vec2,
-   a: Vec2,
-   b: Vec2
-): Vec2 {
-   out.x = (a.x + b.x);
-   out.y = (a.y + b.y);
+export function add<T extends Vec2Like>(
+   out: T,
+   //
+   a: Vec2Like,
+   b: Vec2Like
+): T {
+   out[0] = (a[0] + b[0]);
+   out[1] = (a[1] + b[1]);
 
    return out;
 }
@@ -62,13 +64,14 @@ export function add(
  *
  * @returns `out`
  */
-export function subtract(
-   out: Vec2,
-   a: Vec2,
-   b: Vec2
-): Vec2 {
-   out.x = (a.x - b.x);
-   out.y = (a.y - b.y);
+export function subtract<T extends Vec2Like>(
+   out: T,
+   //
+   a: Vec2Like,
+   b: Vec2Like
+): T {
+   out[0] = (a[0] - b[0]);
+   out[1] = (a[1] - b[1]);
 
    return out;
 }
@@ -82,13 +85,14 @@ export function subtract(
  *
  * @returns `out`
  */
-export function multiply(
-   out: Vec2,
-   a: Vec2,
-   b: Vec2
-): Vec2 {
-   out.x = (a.x * b.x);
-   out.y = (a.y * b.y);
+export function multiply<T extends Vec2Like>(
+   out: T,
+   //
+   a: Vec2Like,
+   b: Vec2Like
+): T {
+   out[0] = (a[0] * b[0]);
+   out[1] = (a[1] * b[1]);
 
    return out;
 }
@@ -102,13 +106,14 @@ export function multiply(
  *
  * @returns `out`
  */
-export function divide(
-   out: Vec2,
-   a: Vec2,
-   b: Vec2
-): Vec2 {
-   out.x = (a.x / b.x);
-   out.y = (a.y / b.y);
+export function divide<T extends Vec2Like>(
+   out: T,
+   //
+   a: Vec2Like,
+   b: Vec2Like
+): T {
+   out[0] = (a[0] / b[0]);
+   out[1] = (a[1] / b[1]);
 
    return out;
 }
@@ -122,13 +127,14 @@ export function divide(
  *
  * @returns `out`
  */
-export function scale(
-   out: Vec2,
-   a: Vec2,
+export function scale<T extends Vec2Like>(
+   out: T,
+   //
+   a: Vec2Like,
    s: number
-): Vec2 {
-   out.x = (a.x * s);
-   out.y = (a.y * s);
+): T {
+   out[0] = (a[0] * s);
+   out[1] = (a[1] * s);
 
    return out;
 }
@@ -142,12 +148,12 @@ export function scale(
  * @returns dot product of a and b
  */
 export function dot(
-   a: Vec2,
-   b: Vec2
+   a: Vec2Like,
+   b: Vec2Like
 ): number {
    return (
-      a.x * b.x
-      + a.y * b.y
+      a[0] * b[0]
+      + a[1] * b[1]
    );
 }
 
@@ -159,10 +165,10 @@ export function dot(
  * @returns length of a
  */
 export function length(
-   a: Vec2
+   a: Vec2Like
 ): number {
-   const x = a.x;
-   const y = a.y;
+   const x = a[0];
+   const y = a[1];
 
    return Math.sqrt(
       x * x
@@ -178,10 +184,10 @@ export function length(
  * @returns squared length of a
  */
 export function length_sq(
-   a: Vec2
+   a: Vec2Like
 ): number {
-   const x = a.x;
-   const y = a.y;
+   const x = a[0];
+   const y = a[1];
 
    return (
       x * x
@@ -198,11 +204,11 @@ export function length_sq(
  * @returns distance between a and b
  */
 export function distance(
-   a: Vec2,
-   b: Vec2
+   a: Vec2Like,
+   b: Vec2Like
 ): number {
-   const x = b.x - a.x;
-   const y = b.y - a.y;
+   const x = b[0] - a[0];
+   const y = b[1] - a[1];
 
    return Math.sqrt(
       x * x
@@ -219,11 +225,11 @@ export function distance(
  * @returns squared distance between a and b
  */
 export function distance_sq(
-   a: Vec2,
-   b: Vec2
+   a: Vec2Like,
+   b: Vec2Like
 ): number {
-   const x = b.x - a.x;
-   const y = b.y - a.y;
+   const x = b[0] - a[0];
+   const y = b[1] - a[1];
 
    return x * x
       + y * y;
@@ -237,17 +243,18 @@ export function distance_sq(
  *
  * @returns `out`
  */
-export function normalize(
-   out: Vec2,
-   a: Vec2
-): Vec2 {
+export function normalize<T extends Vec2Like>(
+   out: T,
+   //
+   a: Vec2Like
+): T {
    const len = length(a);
 
    if (len > 0) {
       const inv_len = 1 / len;
 
-      out.x = (a.x * inv_len);
-      out.y = (a.y * inv_len);
+      out[0] = (a[0] * inv_len);
+      out[1] = (a[1] * inv_len);
    }
 
    return out;
@@ -261,12 +268,13 @@ export function normalize(
  *
  * @returns `out`
  */
-export function negate(
-   out: Vec2,
-   a: Vec2
-): Vec2 {
-   out.x = -a.x;
-   out.y = -a.y;
+export function negate<T extends Vec2Like>(
+   out: T,
+   //
+   a: Vec2Like
+): T {
+   out[0] = -a[0];
+   out[1] = -a[1];
 
    return out;
 }
@@ -279,12 +287,13 @@ export function negate(
  *
  * @returns `out`
  */
-export function copy(
-   out: Vec2,
-   a: Vec2
-): Vec2 {
-   out.x = a.x;
-   out.y = a.y;
+export function copy<T extends Vec2Like>(
+   out: T,
+   //
+   a: Vec2Like
+): T {
+   out[0] = a[0];
+   out[1] = a[1];
 
    return out;
 }
@@ -298,12 +307,12 @@ export function copy(
  * @returns true if the vectors are approximately equal
  */
 export function equals_approximately(
-   a: Vec2,
-   b: Vec2
+   a: Vec2Like,
+   b: Vec2Like
 ): boolean {
    return (
-      Math.abs(a.x - b.x) <= EPSILON * Math.max(1.0, Math.abs(a.x), Math.abs(b.x))
-      && Math.abs(a.y - b.y) <= EPSILON * Math.max(1.0, Math.abs(a.y), Math.abs(b.y))
+      Math.abs(a[0] - b[0]) <= EPSILON * Math.max(1.0, Math.abs(a[0]), Math.abs(b[0]))
+      && Math.abs(a[1] - b[1]) <= EPSILON * Math.max(1.0, Math.abs(a[1]), Math.abs(b[1]))
    );
 }
 
@@ -316,12 +325,12 @@ export function equals_approximately(
  * @returns true if the vectors are equal
  */
 export function equals(
-   a: Vec2,
-   b: Vec2
+   a: Vec2Like,
+   b: Vec2Like
 ): boolean {
    return (
-      a.x === b.x
-      && a.y === b.y
+      a[0] === b[0]
+      && a[1] === b[1]
    );
 }
 
@@ -335,14 +344,57 @@ export function equals(
  *
  * @returns `out`
  */
-export function lerp(
-   out: Vec2,
-   a: Vec2,
-   b: Vec2,
+export function lerp<T extends Vec2Like>(
+   out: T,
+   //
+   a: Vec2Like,
+   b: Vec2Like,
    t: number
-): Vec2 {
-   out.x = (a.x + t * (b.x - a.x));
-   out.y = (a.y + t * (b.y - a.y));
+): T {
+   out[0] = (a[0] + t * (b[0] - a[0]));
+   out[1] = (a[1] + t * (b[1] - a[1]));
+
+   return out;
+}
+
+/**
+ * returns the component-wise minimum of two vectors
+ *
+ * @param out - the receiving vector
+ * @param a - the first operand
+ * @param b - the second operand
+ *
+ * @returns `out`
+ */
+export function min<T extends Vec2Like>(
+   out: T,
+   //
+   a: Vec2Like,
+   b: Vec2Like
+): T {
+   out[0] = Math.min(a[0], b[0]);
+   out[1] = Math.min(a[1], b[1]);
+
+   return out;
+}
+
+/**
+ * returns the component-wise maximum of two vectors
+ *
+ * @param out - the receiving vector
+ * @param a - the first operand
+ * @param b - the second operand
+ *
+ * @returns `out`
+ */
+export function max<T extends Vec2Like>(
+   out: T,
+   //
+   a: Vec2Like,
+   b: Vec2Like
+): T {
+   out[0] = Math.max(a[0], b[0]);
+   out[1] = Math.max(a[1], b[1]);
 
    return out;
 }
@@ -357,16 +409,17 @@ export function lerp(
  *
  * @returns `out`
  */
-export function transform_mat3(
-   out: Vec2,
-   v: Vec2,
-   m: Mat3
-): Vec2 {
-   const x = v.x;
-   const y = v.y;
+export function transform_mat3<T extends Vec2Like>(
+   out: T,
+   //
+   v: Vec2Like,
+   m: Mat3Like
+): T {
+   const x = v[0];
+   const y = v[1];
 
-   out.x = (m[0] * x + m[3] * y + m[6]);
-   out.y = (m[1] * x + m[4] * y + m[7]);
+   out[0] = (m[0] * x + m[3] * y + m[6]);
+   out[1] = (m[1] * x + m[4] * y + m[7]);
 
    return out;
 }

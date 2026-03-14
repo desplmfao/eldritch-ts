@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,12 +8,12 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core/tests/runtime/allocator/allocator_string_realloc.test.ts
  */
 
-import { describe, expect, it, beforeEach } from 'bun:test';
+import { describe, expect, it, before_each } from '@eldritch-engine/test/index';
 
-import type { Pointer } from '@eldritch-engine/type-utils/guerrero/index';
+import type { IAllocator, Pointer } from '@eldritch-engine/type-utils/guerrero/index';
 
 import { TlsfAllocator } from '@self/runtime/allocator/allocator';
-import { BLOCK_PAYLOAD_MIN_SIZE, GLOBAL_NULL_POINTER } from '@self/runtime/allocator/constants';
+import { BLOCK_PAYLOAD_MIN_SIZE, NULLPTR } from '@self/runtime/allocator/constants';
 
 const text_encoder = new TextEncoder();
 const text_decoder = new TextDecoder();
@@ -39,7 +39,7 @@ function read_simulated_string(
    user_ptr: Pointer
 ): string | null {
    if (
-      user_ptr === GLOBAL_NULL_POINTER
+      user_ptr === NULLPTR
    ) {
       return '';
    }
@@ -62,18 +62,18 @@ function get_required_payload_size_for_string(
    return 4 + text_encoder.encode(str).byteLength;
 }
 
-describe('TlsfAllocator string reallocation scenarios', () => {
-   const POOL_SIZE = 1024;
+describe('TlsfAllocator - string reallocation scenarios', () => {
+   const POOL_SIZE = 16384;
 
-   let allocator: TlsfAllocator;
+   let allocator: IAllocator;
    let main_buffer: ArrayBuffer;
 
-   beforeEach(() => {
+   before_each(() => {
       main_buffer = new ArrayBuffer(POOL_SIZE);
       allocator = new TlsfAllocator(main_buffer, 0, POOL_SIZE);
    });
 
-   it('should reallocate from short to long string without corruption (simulating DynamicStringStructView)', () => {
+   it('should reallocate from short to long string without corruption', () => {
       const short_string_content = 'short';
       const long_string_content = 'this is a much longer string that will require reallocation';
 
@@ -81,31 +81,31 @@ describe('TlsfAllocator string reallocation scenarios', () => {
       const long_string_payload_req = get_required_payload_size_for_string(long_string_content);
 
       let user_ptr = allocator.allocate(short_string_payload_req);
-      expect(user_ptr).not.toBe(GLOBAL_NULL_POINTER);
+      expect(user_ptr).not.to_be(NULLPTR, 'initial alloc success');
 
       const user_ptr_initial = user_ptr;
 
       write_simulated_string(main_buffer, user_ptr, short_string_content);
-      expect(read_simulated_string(main_buffer, user_ptr)).toBe(short_string_content);
+      expect(read_simulated_string(main_buffer, user_ptr)).to_be(short_string_content, 'initial string data check');
 
       const ptemp1 = allocator.allocate(BLOCK_PAYLOAD_MIN_SIZE);
 
       const new_user_ptr = allocator.reallocate(user_ptr, long_string_payload_req);
-      expect(new_user_ptr).not.toBe(GLOBAL_NULL_POINTER);
+      expect(new_user_ptr).not.to_be(NULLPTR, 'grow realloc success');
       user_ptr = new_user_ptr;
 
       write_simulated_string(main_buffer, user_ptr, long_string_content);
 
       const result_string = read_simulated_string(main_buffer, user_ptr);
 
-      expect(result_string).toBe(long_string_content);
+      expect(result_string).to_be(long_string_content, 'long string data check after realloc');
 
-      if (user_ptr !== GLOBAL_NULL_POINTER) {
+      if (user_ptr !== NULLPTR) {
          allocator.free(user_ptr);
       }
 
       if (
-         ptemp1 !== GLOBAL_NULL_POINTER
+         ptemp1 !== NULLPTR
          && ptemp1 !== user_ptr
          && ptemp1 !== user_ptr_initial
       ) {
@@ -125,24 +125,24 @@ describe('TlsfAllocator string reallocation scenarios', () => {
       const req4 = get_required_payload_size_for_string(str4);
 
       let p = allocator.allocate(req1);
-      expect(p).not.toBe(GLOBAL_NULL_POINTER);
+      expect(p).not.to_be(NULLPTR, 'init alloc 1');
       write_simulated_string(main_buffer, p, str1);
-      expect(read_simulated_string(main_buffer, p)).toBe(str1);
+      expect(read_simulated_string(main_buffer, p)).to_be(str1, 'data 1 match');
 
       p = allocator.reallocate(p, req2);
-      expect(p).not.toBe(GLOBAL_NULL_POINTER);
+      expect(p).not.to_be(NULLPTR, 'realloc 2');
       write_simulated_string(main_buffer, p, str2);
-      expect(read_simulated_string(main_buffer, p)).toBe(str2);
+      expect(read_simulated_string(main_buffer, p)).to_be(str2, 'data 2 match');
 
       p = allocator.reallocate(p, req3);
-      expect(p).not.toBe(GLOBAL_NULL_POINTER);
+      expect(p).not.to_be(NULLPTR, 'realloc 3');
       write_simulated_string(main_buffer, p, str3);
-      expect(read_simulated_string(main_buffer, p)).toBe(str3);
+      expect(read_simulated_string(main_buffer, p)).to_be(str3, 'data 3 match');
 
       p = allocator.reallocate(p, req4);
-      expect(p).not.toBe(GLOBAL_NULL_POINTER);
+      expect(p).not.to_be(NULLPTR, 'realloc 4');
       write_simulated_string(main_buffer, p, str4);
-      expect(read_simulated_string(main_buffer, p)).toBe(str4);
+      expect(read_simulated_string(main_buffer, p)).to_be(str4, 'data 4 match');
 
       allocator.free(p);
    });
@@ -157,22 +157,22 @@ describe('TlsfAllocator string reallocation scenarios', () => {
       const req_final = get_required_payload_size_for_string(str_final_content);
 
       let ptr_initial = allocator.allocate(req_initial);
-      expect(ptr_initial).not.toBe(GLOBAL_NULL_POINTER);
+      expect(ptr_initial).not.to_be(NULLPTR, 'init alloc');
       write_simulated_string(main_buffer, ptr_initial, str_initial_content);
 
       let ptr_obstacle = allocator.allocate(req_obstacle);
-      expect(ptr_obstacle).not.toBe(GLOBAL_NULL_POINTER);
+      expect(ptr_obstacle).not.to_be(NULLPTR, 'obstacle alloc');
       write_simulated_string(main_buffer, ptr_obstacle, str_obstacle_content);
 
       allocator.free(ptr_obstacle);
 
       const ptr_final = allocator.reallocate(ptr_initial, req_final);
-      expect(ptr_final).not.toBe(GLOBAL_NULL_POINTER);
-      expect(ptr_final).toBe(ptr_initial);
+      expect(ptr_final).not.to_be(NULLPTR, 'realloc success');
+      expect(ptr_final).to_be(ptr_initial, 'realloc should happen in-place after merging with obstacle hole');
 
       write_simulated_string(main_buffer, ptr_final, str_final_content);
       const result = read_simulated_string(main_buffer, ptr_final);
-      expect(result).toBe(str_final_content);
+      expect(result).to_be(str_final_content, 'final merged string data check');
 
       allocator.free(ptr_final);
    });

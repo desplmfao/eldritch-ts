@@ -1,6 +1,6 @@
 {
    "name": "@eldritch-engine/plugin-collision-aabb-2d",
-   "version": "0.1.0-pre.alpha.1",
+   "version": "0.1.0-pre.alpha.2",
    "description": "",
    "license": "MPL-2.0",
    "private": false,
@@ -24,16 +24,15 @@
       }
    },
    "dependencies": {
-      "@eldritch-engine/core-2d": "workspace:*",
       "@eldritch-engine/ecs-core": "workspace:*",
       "@eldritch-engine/guerrero-core": "workspace:*",
-      "@eldritch-engine/logger": "workspace:*",
+      "@eldritch-engine/logger-core": "workspace:*",
       "@eldritch-engine/math": "workspace:*",
+      "@eldritch-engine/plugin-core": "workspace:*",
       "@eldritch-engine/reflect": "workspace:*",
       "@eldritch-engine/type-utils": "workspace:*"
    },
    "devDependencies": {
-      "@eldritch-engine/tsconfig": "workspace:*",
-      "mitata": "^1.0.34"
+      "@eldritch-engine/tsconfig": "workspace:*"
    }
 }

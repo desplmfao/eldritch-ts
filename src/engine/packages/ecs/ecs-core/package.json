@@ -1,6 +1,6 @@
 {
    "name": "@eldritch-engine/ecs-core",
-   "version": "0.1.0-pre.alpha.1",
+   "version": "0.1.0-pre.alpha.2",
    "description": "the heart of the engine, implementing the ecs architecture",
    "license": "MPL-2.0",
    "private": false,
@@ -25,13 +25,16 @@
    },
    "dependencies": {
       "@eldritch-engine/guerrero-core": "workspace:*",
-      "@eldritch-engine/logger": "workspace:*",
+      "@eldritch-engine/logger-core": "workspace:*",
       "@eldritch-engine/reflect": "workspace:*",
       "@eldritch-engine/type-utils": "workspace:*",
       "@eldritch-engine/utils": "workspace:*"
    },
    "devDependencies": {
+      "@eldritch-engine/ecs-core-tddi": "workspace:*",
       "@eldritch-engine/tsconfig": "workspace:*",
-      "mitata": "^1.0.34"
-   }
+      "@swc/core": "^1.15.18"
+   },
+   "guerrero_middleware": "./src/codegen/middleware.ts",
+   "builder_middleware": "./src/codegen/builder_middleware.ts"
 }

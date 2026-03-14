@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,11 +8,11 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core-strategy-aos/src/runtime/skeletons/dynamic/set/dynamic-set-string.ts
  */
 
-import type { IView, IViewConstructor, Pointer, SchemaLayout } from '@eldritch-engine/type-utils/guerrero/index';
+import type { IAllocator, IView, IViewConstructor, Pointer, SchemaLayout } from '@eldritch-engine/type-utils/guerrero/index';
+import type { IMemoryViews } from '@eldritch-engine/type-utils/guerrero/views';
 
 import { hash_djb2 } from '@eldritch-engine/utils/hash';
 
-import { TlsfAllocator } from '@eldritch-engine/guerrero-core/runtime/allocator/allocator';
 import { POINTER_SIZE } from '@eldritch-engine/guerrero-core/runtime/allocator/constants';
 
 import { GUERRERO_SCHEMA_PLACEHOLDER } from '@eldritch-engine/guerrero-core/runtime/placeholder';
@@ -21,93 +21,80 @@ import { DynamicSet } from '@self/runtime/skeletons/dynamic/set/dynamic-set';
 import { DynamicString } from '@self/runtime/skeletons/dynamic/dynamic-string';
 
 export class DynamicSetString extends DynamicSet<string, DynamicString> {
+   static override readonly z_$schema: SchemaLayout = GUERRERO_SCHEMA_PLACEHOLDER;
 
-   static override readonly __schema: SchemaLayout = GUERRERO_SCHEMA_PLACEHOLDER;
+   z_$scratch_view!: DynamicString;
 
    constructor(
       buffer: ArrayBufferLike,
       byte_offset: Pointer,
-      allocator: TlsfAllocator,
+      allocator: IAllocator,
       //
-      owner_constructor?: IViewConstructor<IView>,
-      owner_allocation_ptr?: Pointer,
+      owner_constructor: IViewConstructor<IView> | undefined,
+      owner_allocation_ptr: Pointer | undefined,
       //
-      is_new_instance: boolean = false
+      is_new_instance: boolean
    ) {
-      /// #if SAFETY
-      if ((byte_offset % DynamicSetString.__schema.alignment) !== 0) {
-         throw new Error(`${DynamicSetString.__schema.class_ctor?.name} byte_offset ${byte_offset} is not aligned to ${DynamicSetString.__schema.alignment}`);
-      }
-      /// #endif
-
       super(
          buffer,
          byte_offset,
          allocator,
-         // 
-         DynamicString,
          //
          owner_constructor,
          owner_allocation_ptr,
          //
-         is_new_instance
+         is_new_instance,
+         // 
+         DynamicString
+      );
+
+      this.z_$scratch_view = new DynamicString(
+         this.z_$allocator!.buffer,
+         0,
+         this.z_$allocator!,
+         //
+         undefined,
+         undefined,
+         //
+         false
       );
    }
 
-   $hash_key(
-      key: string
-   ): number {
+   get z_$s_view(): DynamicString {
+      return this.z_$scratch_view;
+   }
+
+   get z_$key_size(): number {
+      return POINTER_SIZE;
+   }
+
+   get z_$key_alignment(): number {
+      return POINTER_SIZE;
+   }
+
+   z_$hash_key(key: string): number {
       return hash_djb2(key);
    }
 
-   $allocate_key(
-      key: string
-   ): DynamicString {
-      const temp_key_storage_buffer = new ArrayBuffer(POINTER_SIZE);
-      const key_view = new DynamicString(temp_key_storage_buffer, 0, this.__allocator);
-
-      key_view.value = key;
-
-      return key_view;
+   z_$write_key_to_slot(views: IMemoryViews, offset: Pointer, value: string): void {
+      this.z_$s_view.z_$byte_offset = offset;
+      this.z_$s_view.value = value;
    }
 
-   $free_key(
-      key_view: DynamicString
-   ): void {
-      return key_view.free();
-   };
+   z_$are_keys_equal(key: string, slot_ptr: Pointer): boolean {
+      this.z_$s_view.z_$byte_offset = slot_ptr;
 
-   $are_keys_equal(
-      key1: string,
-      key2_view: DynamicString
-   ): boolean {
-      return key1 === key2_view.value;
-   };
-
-   $get_key_from_view(
-      key_view: DynamicString
-   ): string {
-      return key_view.value;
-   };
-
-   $reconstruct_key_view(
-      key_ptr: Pointer
-   ): DynamicString {
-      const temp_key_storage_buffer = new ArrayBuffer(POINTER_SIZE);
-      const view = new DynamicString(temp_key_storage_buffer, 0, this.__allocator);
-
-      view.$control_block_ptr = key_ptr;
-
-      return view;
+      return this.z_$s_view.value === key;
    }
 
-   override $copy_from(
-      source: this | Set<string>
-   ): void {
-      this.clear();
+   z_$get_key_from_slot(slot_ptr: Pointer, slot_idx: number): string {
+      this.z_$s_view.z_$byte_offset = slot_ptr;
 
-      for (const value of source.values()) {
-         this.add(value);
-      }
+      return this.z_$s_view.value;
+   }
+
+   z_$free_key_in_slot(slot_ptr: Pointer): void {
+      this.z_$s_view.z_$byte_offset = slot_ptr;
+      this.z_$s_view.free();
    }
 }

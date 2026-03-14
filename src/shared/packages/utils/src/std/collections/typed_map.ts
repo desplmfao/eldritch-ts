@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -15,50 +15,50 @@
  * @template InterfaceKey - the specific keys from T to be used in the map
  */
 export class TypedMap<T extends object, InterfaceKey extends keyof T = keyof T> {
-   #map: Map<InterfaceKey, T[InterfaceKey]> = new Map();
+   z_$map: Map<InterfaceKey, T[InterfaceKey]> = new Map();
 
    get size(): number {
-      return this.#map.size;
+      return this.z_$map.size;
    }
 
    constructor(initial_values?: readonly (readonly [InterfaceKey, T[InterfaceKey]])[] | null) {
       if (initial_values) {
-         this.#map = new Map(initial_values);
+         this.z_$map = new Map(initial_values);
       }
    }
 
    get<K extends InterfaceKey>(key: K): T[K] | undefined {
-      return this.#map.get(key) as T[K] | undefined;
+      return this.z_$map.get(key) as T[K] | undefined;
    }
 
    set(key: InterfaceKey, value: T[InterfaceKey]): this {
-      this.#map.set(key, value);
+      this.z_$map.set(key, value);
 
       return this;
    }
 
    has<K extends InterfaceKey>(key: K): boolean {
-      return this.#map.has(key);
+      return this.z_$map.has(key);
    }
 
    delete<K extends InterfaceKey>(key: K): boolean {
-      return this.#map.delete(key);
+      return this.z_$map.delete(key);
    }
 
    clear(): void {
-      return this.#map.clear();
+      return this.z_$map.clear();
    }
 
    keys(): IterableIterator<InterfaceKey> {
-      return this.#map.keys();
+      return this.z_$map.keys();
    }
 
    values(): IterableIterator<T[InterfaceKey]> {
-      return this.#map.values();
+      return this.z_$map.values();
    }
 
    entries(): IterableIterator<[InterfaceKey, T[InterfaceKey]]> {
-      return this.#map.entries();
+      return this.z_$map.entries();
    }
 }
 
@@ -69,7 +69,7 @@ export class TypedMap<T extends object, InterfaceKey extends keyof T = keyof T> 
  * @template InterfaceKey - the specific keys from T to be used in the map
  */
 export class DefaultTypedMap<T extends object, InterfaceKey extends keyof T = keyof T> extends TypedMap<T, InterfaceKey> {
-   #default_factory: (key: InterfaceKey) => T[InterfaceKey];
+   z_$default_factory: (key: InterfaceKey) => T[InterfaceKey];
 
    /**
     * creates a new DefaultTypedMap
@@ -83,7 +83,7 @@ export class DefaultTypedMap<T extends object, InterfaceKey extends keyof T = ke
    ) {
       super(initial_values);
 
-      this.#default_factory = default_factory;
+      this.z_$default_factory = default_factory;
    }
 
    /**
@@ -97,7 +97,7 @@ export class DefaultTypedMap<T extends object, InterfaceKey extends keyof T = ke
     */
    override get<K extends InterfaceKey>(key: K): T[K] {
       if (!super.has(key)) {
-         const default_value = this.#default_factory(key);
+         const default_value = this.z_$default_factory(key);
 
          this.set(key, default_value);
       }

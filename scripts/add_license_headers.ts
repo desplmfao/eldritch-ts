@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,7 +8,7 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/scripts/add_license_headers.ts
  */
 
-// this file assumes that you will make license headers start with `/*!`. if you don't, then oh well i guess, it's a standard i'm pretty sure
+// i have to add `'';` in the beginning because of "intended" swc behavior with spans, do NOT remove it, it breaks EVERYTHING if its removed!!!
 
 import { Glob } from 'bun';
 
@@ -17,7 +17,7 @@ import path from 'node:path';
 
 function generate_license_header(relative_path_posix: string): string {
    return `\
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -28,10 +28,10 @@ function generate_license_header(relative_path_posix: string): string {
  */`;
 }
 
-const HEADER_SIGNATURE = '/*!\n * Copyright (c) 2025-present, eldritch engine contributors';
+const HEADER_SIGNATURE = `'';/*!\n * Copyright (c) 2025-present, eldritch engine contributors`;
 
 const LOG_UNCHANGED_FILES = false;
-const SCAN_DIRECTORY = 'src/';
+const SCAN_DIRECTORIES = ['src/', 'scripts/'];
 
 async function process_file(
    file_path: string,
@@ -96,22 +96,27 @@ async function process_file(
 
 async function main() {
    const project_root = process.cwd();
-   const glob_pattern = `${SCAN_DIRECTORY}/**/*.ts`;
-   const exclude_patterns = ['**/node_modules/**', '**/dist/**', '**/tests-dist/**', '**/__generated__/**'];
+   const all_files_to_process: string[] = [];
 
-   const glob = new Glob(glob_pattern);
+   const exclude_patterns = ['**/node_modules/**', '**/dist/**', '**/tests-dist/**', '**/__generated__/**'];
    const exclude_globs = exclude_patterns.map((pattern) => new Glob(pattern));
 
-   const all_files = await Array.fromAsync(glob.scan({ cwd: project_root, absolute: true }));
+   for (const dir of SCAN_DIRECTORIES) {
+      const glob_pattern = `${dir}/**/*.ts`;
+      const glob = new Glob(glob_pattern);
 
-   const files_to_process = all_files.filter(
-      (file_path) => {
-         return !exclude_globs.some((exclude_glob) => exclude_glob.match(file_path));
-      }
-   );
+      const files_in_dir = await Array.fromAsync(glob.scan({ cwd: project_root, absolute: true }));
+      const filtered_files = files_in_dir.filter(
+         (file_path) => !exclude_globs.some((exclude_glob) => exclude_glob.match(file_path))
+      );
+
+      all_files_to_process.push(...filtered_files);
+   }
+
+   const files_to_process = [...new Set(all_files_to_process)]; // remove duplicates
 
    if (files_to_process.length === 0) {
-      console.info(`no files found in '${SCAN_DIRECTORY}'`);
+      console.info(`no files found in '${SCAN_DIRECTORIES.join(', ')}'`);
 
       return;
    }

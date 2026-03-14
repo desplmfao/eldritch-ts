@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,101 +8,127 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core-strategy-aos/src/runtime/skeletons/dynamic/dynamic-sparseset.ts
  */
 
-import type { IView, IViewConstructor, Pointer, SchemaLayout } from '@eldritch-engine/type-utils/guerrero/index';
+import type { IAllocator, IView, IViewConstructor, Pointer, SchemaLayout } from '@eldritch-engine/type-utils/guerrero/index';
+import type { IMemoryViews } from '@eldritch-engine/type-utils/guerrero/views';
+import { Struct } from '@eldritch-engine/type-utils/guerrero/struct';
 
-import { TlsfAllocator } from '@eldritch-engine/guerrero-core/runtime/allocator/allocator';
-import { GLOBAL_NULL_POINTER, LITTLE_ENDIAN } from '@eldritch-engine/guerrero-core/runtime/allocator/constants';
+import { default_logger } from '@eldritch-engine/logger-core/logger';
 
+import { NULLPTR } from '@eldritch-engine/guerrero-core/runtime/allocator/constants';
 import { GUERRERO_SCHEMA_PLACEHOLDER } from '@eldritch-engine/guerrero-core/runtime/placeholder';
 
 import type { IGuerreroArray, IGuerreroSparseSet } from '@eldritch-engine/type-utils/guerrero/interfaces';
 
+/** */
 export const OFFSET_COUNT = 0;
+/** */
 export const OFFSET_DENSE_PTR = 4;
+/** */
 export const OFFSET_SPARSE_PTR = 8;
+/** */
 export const CONTROL_BLOCK_SIZE = 12;
 
-export abstract class DynamicSparseSet implements IGuerreroSparseSet {
+export abstract class DynamicSparseSet extends Struct implements IGuerreroSparseSet {
+   static override readonly z_$schema: SchemaLayout = GUERRERO_SCHEMA_PLACEHOLDER;
 
-   static readonly __schema: SchemaLayout = GUERRERO_SCHEMA_PLACEHOLDER;
-
-   readonly __view: DataView;
-   readonly __buffer: ArrayBufferLike;
-   readonly __byte_offset: Pointer;
-   readonly __allocator: TlsfAllocator;
-
-   readonly __owner_constructor?: IViewConstructor<IView>;
-   readonly __owner_allocation_ptr?: Pointer;
-
-   #array_view_constructor: IViewConstructor<IGuerreroArray<number>>;
-   #dense_array_view?: IGuerreroArray<number>;
-   #sparse_array_view?: IGuerreroArray<number>;
+   z_$array_view_constructor: IViewConstructor<IGuerreroArray<number>>;
+   z_$dense_array_view!: IGuerreroArray<number>;
+   z_$sparse_array_view!: IGuerreroArray<number>;
 
    constructor(
       buffer: ArrayBufferLike,
       byte_offset: Pointer,
-      allocator: TlsfAllocator,
+      allocator: IAllocator,
+      //
+      owner_constructor: IViewConstructor<IView> | undefined,
+      owner_allocation_ptr: Pointer | undefined,
+      //
+      is_new_instance: boolean,
       //
       array_view_constructor: IViewConstructor<IGuerreroArray<number>>,
-      //
-      owner_constructor?: IViewConstructor<IView>,
-      owner_allocation_ptr?: Pointer,
-      //
-      is_new_instance: boolean = false
    ) {
-      this.__buffer = buffer;
-      this.__byte_offset = byte_offset;
-      this.__allocator = allocator;
-      this.__view = new DataView(buffer);
-      this.#array_view_constructor = array_view_constructor;
+      super(
+         buffer,
+         byte_offset,
+         allocator,
+         //
+         owner_constructor,
+         owner_allocation_ptr,
+         //
+         is_new_instance
+      );
 
-      this.__owner_constructor = owner_constructor;
-      this.__owner_allocation_ptr = owner_allocation_ptr;
+      this.z_$array_view_constructor = array_view_constructor;
+
+      this.z_$dense_array_view = new this.z_$array_view_constructor(
+         this.z_$allocator!.buffer,
+         0,
+         this.z_$allocator!,
+         //
+         this.constructor as IViewConstructor,
+         this.z_$byte_offset
+      );
+
+      this.z_$sparse_array_view = new this.z_$array_view_constructor(
+         this.z_$allocator!.buffer,
+         0,
+         this.z_$allocator!,
+         //
+         this.constructor as IViewConstructor,
+         this.z_$byte_offset
+      );
+   }
+
+   get z_$h_views(): IMemoryViews {
+      return this.z_$allocator!.views;
    }
 
    get size(): number {
-      const ptr = this.$control_block_ptr;
+      const ptr = this.z_$control_block_ptr;
 
-      if (ptr === GLOBAL_NULL_POINTER) {
+      if (ptr === NULLPTR) {
          return 0;
       }
 
-      return new DataView(this.__allocator.buffer).getUint32(ptr + OFFSET_COUNT, LITTLE_ENDIAN);
+      return this.z_$h_views.u32[(ptr + OFFSET_COUNT) >> 2]!;
    }
 
    has(
       num: number
    ): boolean {
-      if (this.$control_block_ptr === GLOBAL_NULL_POINTER) {
+      if (this.z_$control_block_ptr === NULLPTR) {
          return false;
       }
 
-      const index = this.$sparse.get(num);
+      const index = this.z_$sparse.get(num);
 
       return index != null
          && index < this.size
-         && this.$dense.get(index) === num;
+         && this.z_$dense.get(index) === num;
    }
 
    add(
       num: number
    ): boolean {
+      const logger = default_logger.get_namespaced_logger('<namespace>');
+
       if (this.has(num)) {
          return false;
       }
 
-      this.$initialize();
+      logger.trace(`ADD ${num}`);
 
-      if (num >= this.$sparse.length) {
-         // @ts-expect-error - this is valid
-         this.$sparse.$set_length(num + 1);
+      this.z_$initialize();
+
+      if (num >= this.z_$sparse.length) {
+         this.z_$sparse.length = num + 1;
       }
 
       const index = this.size;
 
-      this.$dense.push(num);
-      this.$sparse.set(num, index);
-      this.$set_size(index + 1);
+      this.z_$dense.push(num);
+      this.z_$sparse.set(num, index);
+      this.z_$set_size(index + 1);
 
       return true;
    }
@@ -110,60 +136,78 @@ export abstract class DynamicSparseSet implements IGuerreroSparseSet {
    delete(
       num: number
    ): boolean {
+      const logger = default_logger.get_namespaced_logger('<namespace>');
+
+      // (sparse[num] < size) && (dense[sparse[num]] == num)
       if (!this.has(num)) {
          return false;
       }
 
-      const index_of_entity_to_remove = this.$sparse.get(num)!;
+      logger.trace(`DELETE ${num}`);
+
+      const index_of_entity_to_remove = this.z_$sparse.get(num)!;
       const current_size = this.size;
       const new_size = current_size - 1;
 
       if (index_of_entity_to_remove < new_size) {
-         const last_entity = this.$dense.get(new_size)!;
+         const last_entity = this.z_$dense.get(new_size)!;
 
-         this.$dense.set(index_of_entity_to_remove, last_entity);
-         this.$sparse.set(last_entity, index_of_entity_to_remove);
+         this.z_$dense.set(index_of_entity_to_remove, last_entity);
+         this.z_$sparse.set(last_entity, index_of_entity_to_remove);
       }
 
-      this.$set_size(new_size);
-
-      // @ts-expect-error - this is valid
-      this.$dense.$set_length(new_size);
+      this.z_$set_size(new_size);
+      this.z_$dense.length = new_size;
 
       return true;
    }
 
    clear(): void {
-      if (this.$control_block_ptr === GLOBAL_NULL_POINTER) {
+      if (this.z_$control_block_ptr === NULLPTR) {
          return;
       }
 
-      this.$set_size(0);
+      this.z_$set_size(0);
 
-      // @ts-expect-error - this is valid
-      this.$dense.$set_length(0);
-      // @ts-expect-error - this is valid
-      this.$sparse.$set_length(0);
+      this.z_$dense.length = 0;
+      this.z_$sparse.length = 0;
    }
 
-   free(): void {
-      const ptr = this.$control_block_ptr;
+   override free(): void {
+      const ptr = this.z_$control_block_ptr;
 
-      if (ptr === GLOBAL_NULL_POINTER) {
+      if (ptr === NULLPTR) {
          return;
       }
 
-      this.$dense.free();
-      this.$sparse.free();
-      this.__allocator.free(ptr);
-      this.$control_block_ptr = GLOBAL_NULL_POINTER;
+      this.z_$dense.free();
+      this.z_$sparse.free();
+      this.z_$allocator!.free(ptr);
+      this.z_$control_block_ptr = NULLPTR;
+   }
+
+   each(
+      callback: (
+         value: number
+      ) => void
+   ): void {
+      if (this.z_$control_block_ptr === NULLPTR) {
+         return;
+      }
+
+      const count = this.size;
+      const dense = this.z_$dense;
+
+      for (let i = 0; i < count; i++) {
+         callback(dense.get(i)!);
+      }
    }
 
    *values(): IterableIterator<number> {
       const count = this.size;
 
       for (let i = 0; i < count; i++) {
-         yield this.$dense.get(i)!;
+         yield this.z_$dense.get(i)!;
       }
    }
 
@@ -181,9 +225,13 @@ export abstract class DynamicSparseSet implements IGuerreroSparseSet {
       return this.values();
    }
 
-   $copy_from(
+   override z_$copy_from(
       source: this | Iterable<number>
    ): void {
+      if (source == null) {
+         return;
+      }
+
       this.clear();
 
       for (const entity_id of source) {
@@ -191,78 +239,77 @@ export abstract class DynamicSparseSet implements IGuerreroSparseSet {
       }
    }
 
-   get $control_block_ptr(): Pointer {
-      return this.__view.getUint32(this.__byte_offset, LITTLE_ENDIAN);
-   }
+   z_$hash(): number {
+      let hash = 17;
 
-   set $control_block_ptr(
-      ptr: Pointer
-   ) {
-      this.__view.setUint32(this.__byte_offset, ptr, LITTLE_ENDIAN);
-
-      this.#dense_array_view = undefined;
-      this.#sparse_array_view = undefined;
-   }
-
-   get $dense(): IGuerreroArray<number> {
-      if (!this.#dense_array_view) {
-         this.#dense_array_view = new this.#array_view_constructor(
-            this.__allocator.buffer,
-            this.$control_block_ptr + OFFSET_DENSE_PTR,
-            this.__allocator,
-            //
-            this.constructor as IViewConstructor,
-            this.$control_block_ptr
-         );
+      for (const num of this.values()) {
+         hash = (hash ^ (num | 0)) | 0;
       }
 
-      return this.#dense_array_view;
+      return hash;
    }
 
-   get $sparse(): IGuerreroArray<number> {
-      if (!this.#sparse_array_view) {
-         this.#sparse_array_view = new this.#array_view_constructor(
-            this.__allocator.buffer,
-            this.$control_block_ptr + OFFSET_SPARSE_PTR,
-            this.__allocator,
-            //
-            this.constructor as IViewConstructor,
-            this.$control_block_ptr
-         );
+   z_$equals(other: this): boolean {
+      if (this.size !== other.size) {
+         return false;
       }
 
-      return this.#sparse_array_view;
+      for (const num of this.values()) {
+         if (!other.has(num)) {
+            return false;
+         }
+      }
+
+      return true;
    }
 
-   $initialize() {
-      if (this.$control_block_ptr !== GLOBAL_NULL_POINTER) {
+   get z_$control_block_ptr(): Pointer {
+      return this.z_$views.u32[this.z_$byte_offset >> 2]!;
+   }
+
+   set z_$control_block_ptr(ptr: Pointer) {
+      this.z_$views.u32[this.z_$byte_offset >> 2] = ptr;
+   }
+
+   get z_$dense(): IGuerreroArray<number> {
+      this.z_$dense_array_view.z_$byte_offset = this.z_$control_block_ptr + OFFSET_DENSE_PTR;
+
+      return this.z_$dense_array_view;
+   }
+
+   get z_$sparse(): IGuerreroArray<number> {
+      this.z_$sparse_array_view.z_$byte_offset = this.z_$control_block_ptr + OFFSET_SPARSE_PTR;
+
+      return this.z_$sparse_array_view;
+   }
+
+   z_$initialize() {
+      if (this.z_$control_block_ptr !== NULLPTR) {
          return;
       }
 
-      const control_ptr = this.__allocator.allocate(CONTROL_BLOCK_SIZE, this.constructor as IViewConstructor, this.__owner_allocation_ptr);
+      const control_ptr = this.z_$allocator!.allocate(CONTROL_BLOCK_SIZE, this.constructor as IViewConstructor, this.z_$owner_allocation_ptr);
 
-      if (control_ptr === GLOBAL_NULL_POINTER) {
+      if (control_ptr === NULLPTR) {
          throw new Error('out of memory');
       }
 
-      this.$control_block_ptr = control_ptr;
+      this.z_$control_block_ptr = control_ptr;
 
-      const view = new DataView(this.__allocator.buffer);
-
-      view.setUint32(control_ptr + OFFSET_COUNT, 0, LITTLE_ENDIAN);
-      view.setUint32(control_ptr + OFFSET_DENSE_PTR, 0, LITTLE_ENDIAN);
-      view.setUint32(control_ptr + OFFSET_SPARSE_PTR, 0, LITTLE_ENDIAN);
+      this.z_$h_views.u32[(control_ptr + OFFSET_COUNT) >> 2] = 0;
+      this.z_$h_views.u32[(control_ptr + OFFSET_DENSE_PTR) >> 2] = 0;
+      this.z_$h_views.u32[(control_ptr + OFFSET_SPARSE_PTR) >> 2] = 0;
    }
 
-   $set_size(
+   z_$set_size(
       new_size: number
    ) {
-      const ptr = this.$control_block_ptr;
+      const ptr = this.z_$control_block_ptr;
 
-      if (ptr === GLOBAL_NULL_POINTER) {
+      if (ptr === NULLPTR) {
          return;
       }
 
-      new DataView(this.__allocator.buffer).setUint32(ptr + OFFSET_COUNT, new_size, LITTLE_ENDIAN);
+      this.z_$h_views.u32[(ptr + OFFSET_COUNT) >> 2] = new_size;
    }
 }

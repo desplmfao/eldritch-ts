@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,7 +8,7 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/shared/packages/builder/builder-core-logger-filter/src/types.ts
  */
 
-import type * as swc from '@swc/core';
+import type * as swc from '@swc/core/index';
 import type { PackageInfo } from '@eldritch-engine/builder-core-logger-namespace/types';
 
 export interface LogFilterRule {
@@ -36,8 +36,6 @@ export interface LogFilterTransformOptions {
    filter_settings: LogFilterSettings;
    /** swc parsing options */
    parser_options: swc.ParseOptions;
-   /** swc printing options (including source map config) */
-   print_options: swc.Options;
    /** enable verbose logging from this module */
    verbose?: boolean;
 }

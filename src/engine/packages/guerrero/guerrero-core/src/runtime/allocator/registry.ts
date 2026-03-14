@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,9 +8,7 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core/src/runtime/allocator/registry.ts
  */
 
-import type { IView, IViewConstructor, Pointer } from '@eldritch-engine/type-utils/guerrero/index';
-
-import type { AllocationNode } from '@self/runtime/allocator/types';
+import type { IView, IViewConstructor, Pointer, AllocationNode, IAllocationRegistry } from '@eldritch-engine/type-utils/guerrero/index';
 
 /**
  * a debug-only registry that maps allocation pointers to the IViewConstructor that "owns" them
@@ -19,7 +17,7 @@ import type { AllocationNode } from '@self/runtime/allocator/types';
  *
  * this entire class and its usage should be stripped from release builds
  */
-export class AllocationRegistry {
+export class AllocationRegistry implements IAllocationRegistry {
    /** a map of all allocation pointers to their corresponding tree node */
    readonly nodes: Map<Pointer, AllocationNode> = new Map();
    /** a set of pointers that are the roots of allocation trees */

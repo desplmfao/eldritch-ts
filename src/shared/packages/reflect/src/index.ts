@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -90,9 +90,6 @@ export function validate_target(target: any): asserts target is object {
       throw new TypeError('metadata target must be an object or a function');
    }
 }
-
-//
-//
 
 /**
  * associates metadata with a target object or its property
@@ -367,9 +364,6 @@ export function get_all_metadata(
 
    return all_meta;
 }
-
-//
-//
 
 /**
  * a unique, internal symbol to store injection metadata on a target

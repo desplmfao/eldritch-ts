@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,65 +8,30 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core/tests/codegen/guerrero_codegen_predefined.test.ts
  */
 
-import { describe, it, expect } from 'bun:test';
+import { describe, it, expect } from '@eldritch-engine/test/index';
 
-import * as swc from '@swc/core';
+import * as swc from '@swc/core/index';
 
-import type { ImportInfo } from '@eldritch-engine/type-utils/tddi/index';
-import type { SchemaLayout, MetadataClassExtracted, IViewConstructor, MetadataProperty } from '@eldritch-engine/type-utils/guerrero/index';
-import type { IBuildTimeRegistry } from '@eldritch-engine/type-utils/builder/registry';
-import type { ITypeResolver } from '@eldritch-engine/type-utils/builder/resolver';
+import { MockBuildTimeRegistry } from '@eldritch-engine/type-utils/builder/registry';
 import { FileOrigin } from '@eldritch-engine/type-utils/builder/origin';
-import type { ICodegenStrategy } from '@eldritch-engine/type-utils/guerrero/codegen';
 
 import { ReflectMetadataVisitor } from '@self/visitors/reflect_metadata_visitor';
 import { SchemaLayoutCalculator } from '@self/layout/calculator';
 import { generate_schema_layout_code } from '@self/utils/schema';
 import { TypeResolver } from '@self/layout/resolver';
 
-class MockRegistry implements IBuildTimeRegistry {
-   project_root_path: string = '';
-   source_roots: readonly string[] = [];
-   import_maps = new Map<string, Map<string, ImportInfo>>();
-   metadata = new Map<string, MetadataClassExtracted>();
-   layouts = new Map<string, SchemaLayout>();
-   aliases = new Map<string, string>();
-   tddi_marker_cache = new Map<string, boolean>();
-   enum_definitions = new Map<string, Map<string, number>>();
-   resolver: ITypeResolver = new TypeResolver(this);
-   generated_internal_views = new Map<string, { code: string; imports: Set<string> }>();
+import { MockCodegenStrategy } from '@self/codegen/mock';
 
-   analyze_project = async () => { };
-   is_tddi_marker = async () => false;
-   get_file_origin = () => undefined;
-   get_type_origin = () => undefined;
+describe('guerrero codegen for predefined schemas with z_$schema_props', () => {
+   const mock_strategy = new MockCodegenStrategy();
 
-   add_layout(name: string, layout: SchemaLayout) { this.layouts.set(name, layout); }
-   get_class_metadata = (name: string) => this.metadata.get(name);
-   get_schema_layout = (name: string) => this.layouts.get(name);
-   register_type_alias = (alias: string, target: string) => this.aliases.set(alias, target);
-   get_type_alias_target = (alias: string) => this.aliases.get(alias);
-
-   clear() {
-      this.layouts.clear();
-      this.metadata.clear();
-      this.aliases.clear();
-   }
-}
-
-describe('guerrero codegen for predefined schemas with __schema_props', () => {
-   // @ts-expect-error
-   const mock_strategy: ICodegenStrategy = {
-      get_type_name_for_codegen: (name: string) => name,
-   };
-
-   it('should generate a schema, augmenting __schema_props with jsdoc', async () => {
+   it('should generate a schema, augmenting z_$schema_props with jsdoc', async () => {
       const mock_source_code = `\
 @Reflectable()
 export class MockVec3 {
-   static readonly __schema: SchemaLayout = GUERRERO_SCHEMA_PLACEHOLDER;
+   static readonly z_$schema: SchemaLayout = GUERRERO_SCHEMA_PLACEHOLDER;
 
-   static readonly __schema_props: MetadataProperty[] = [
+   static readonly z_$schema_props: MetadataProperty[] = [
       {
          property_key: 'x',
          order: 0,
@@ -87,44 +52,49 @@ export class MockVec3 {
 }\
 `;
 
-      // simulated, should be the same as the actual build tools
+      const registry = new MockBuildTimeRegistry();
+      registry.resolver = new TypeResolver(registry, mock_strategy);
+      mock_strategy.registry = registry;
+      mock_strategy.resolver = registry.resolver;
+
       const ast = await swc.parse(mock_source_code, { syntax: 'typescript', decorators: true });
-      const visitor = new ReflectMetadataVisitor(mock_source_code, new Map(), 'test.ts', () => { }, () => { }, false, FileOrigin.User);
+      const visitor = new ReflectMetadataVisitor(mock_source_code, new Map(), 'test.ts', () => { }, () => { }, false, FileOrigin.User, registry);
       visitor.visitModule(ast);
       const metadata_map = visitor.get_collected_metadata();
       const mock_metadata = metadata_map.get('MockVec3');
 
-      expect(mock_metadata).toBeDefined();
-      expect(mock_metadata!.properties.length).toBe(3);
-      expect(mock_metadata!.properties.find(p => p.property_key === 'x')?.description).toBe('x-component');
+      expect(mock_metadata).to_be_defined('metadata collection');
+      expect(mock_metadata!.properties.length).to_be(3, 'property count in metadata');
+      expect(mock_metadata!.properties.find(p => p.property_key === 'x')?.description).to_be('x-component', 'description extraction');
 
-      const registry = new MockRegistry();
-      registry.metadata.set('MockVec3', mock_metadata!);
+      registry.metadata.set('test.ts', new Map([['MockVec3', mock_metadata!]]));
       const calculator = new SchemaLayoutCalculator(registry, registry.resolver);
       const layout = calculator.calculate_schema_layout('MockVec3', mock_metadata!);
 
-      expect(layout).toBeDefined();
-      expect(layout.total_size).toBe(12);
-      expect(layout.alignment).toBe(4);
+      registry.add_layout('MockVec3', layout);
+
+      expect(layout).to_be_defined('layout calculation');
+      expect(layout.total_size).to_be(12, 'total size of predefined vec3');
+      expect(layout.alignment).to_be(4, 'alignment of predefined vec3');
 
       const generated_code = generate_schema_layout_code(mock_strategy, layout);
 
-      const debug_block_regex = /\s*\/\/\/ #if DEBUG\n([\s\S]*?)\n\s*\/\/\/ #endif/;
+      const debug_block_regex = /\s*\/\/\/ #if RUNTIME_GUERRERO_DEBUG_SCHEMA\n([\s\S]*?)\n\s*\/\/\/ #endif/;
       const matches = generated_code.match(new RegExp(debug_block_regex, 'g'));
 
-      expect(matches).not.toBeUndefined();
-      expect(matches!.length).toBe(4);
+      expect(matches).not.to_be_undefined('debug blocks should be generated');
+      expect(matches!.length).to_be(4, 'should have 4 debug blocks (1 class-level + 3 properties)');
 
-      expect(generated_code).toContain('class_ctor: MockVec3,');
+      expect(generated_code).to_match(/class_ctor.*MockVec3/, 'class constructor reference');
 
-      expect(generated_code).toMatch(/\/\/\/ #if DEBUG\n\s*property_key: 'x'/);
-      expect(generated_code).toContain(`description: 'x-component'`);
-      expect(generated_code).toContain(`type: 'f32'`);
-      expect(generated_code).toContain(`/// #endif`);
+      expect(generated_code).to_match(/\/\/\/ #if RUNTIME_GUERRERO_DEBUG_SCHEMA\n\s*property_key: 'x'/, 'property debug info start');
+      expect(generated_code).to_contain(`description: 'x-component'`, 'description in debug info');
+      expect(generated_code).to_contain(`type: 'f32'`, 'type string in debug info');
+      expect(generated_code).to_contain(`/// #endif`, 'debug info block closure');
 
-      expect(generated_code).toMatch(/offset: 0,\n\s*size: 4,/);
-      expect(generated_code).toMatch(/offset: 4,\n\s*size: 4,/);
-      expect(generated_code).toMatch(/offset: 8,\n\s*size: 4,/);
+      expect(generated_code).to_match(/offset: 0,\n\s*size: 4,/, 'binary layout offset match');
+      expect(generated_code).to_match(/offset: 4,\n\s*size: 4,/, 'binary layout offset match');
+      expect(generated_code).to_match(/offset: 8,\n\s*size: 4,/, 'binary layout offset match');
    });
 
    it('should extract descriptions from jsdoc for reflected properties', async () => {
@@ -154,31 +124,37 @@ export class PlayerInfo {
 }\
 `;
 
+      const registry = new MockBuildTimeRegistry();
+      registry.resolver = new TypeResolver(registry, mock_strategy);
+      mock_strategy.registry = registry;
+      mock_strategy.resolver = registry.resolver;
+
       const ast = await swc.parse(mock_source_code, { syntax: 'typescript', decorators: true });
-      const visitor = new ReflectMetadataVisitor(mock_source_code, new Map(), 'test.ts', () => { }, () => { }, false, FileOrigin.User);
+      const visitor = new ReflectMetadataVisitor(mock_source_code, new Map(), 'test.ts', () => { }, () => { }, false, FileOrigin.User, registry);
       visitor.visitModule(ast);
 
       const metadata_map = visitor.get_collected_metadata();
       const mock_metadata = metadata_map.get('PlayerInfo');
-      expect(mock_metadata).toBeDefined();
+      expect(mock_metadata).to_be_defined('metadata found');
 
-      const registry = new MockRegistry();
-      registry.metadata.set('PlayerInfo', mock_metadata!);
+      registry.metadata.set('test.ts', new Map([['PlayerInfo', mock_metadata!]]));
       const calculator = new SchemaLayoutCalculator(registry, registry.resolver);
       const layout = calculator.calculate_schema_layout('PlayerInfo', mock_metadata!);
+
+      registry.add_layout('PlayerInfo', layout);
 
       const id_prop = layout.properties.find(p => p.property_key === 'id')!;
       const name_prop = layout.properties.find(p => p.property_key === 'name')!;
       const active_prop = layout.properties.find(p => p.property_key === 'active')!;
 
-      expect(id_prop.description).toBe(`the player's unique identifier\n\nstored as a u32`);
-      expect(name_prop.description).toBe('explicit description overrides jsdoc');
-      expect(active_prop.description).toBe('a simple flag');
+      expect(id_prop.description).to_be(`the player's unique identifier\n\nstored as a u32`, 'jsdoc extraction');
+      expect(name_prop.description).to_be('explicit description overrides jsdoc', 'decorator description override check');
+      expect(active_prop.description).to_be('a simple flag', 'one-liner jsdoc extraction');
 
       const generated_code = generate_schema_layout_code(mock_strategy, layout);
-      expect(generated_code).toContain(`description: 'the player\\'s unique identifier\\n\\nstored as a u32'`);
-      expect(generated_code).toContain(`description: 'explicit description overrides jsdoc'`);
-      expect(generated_code).toContain(`description: 'a simple flag'`);
+      expect(generated_code).to_contain(`description: 'the player\\'s unique identifier\\n\\nstored as a u32'`, 'generated description string escaping');
+      expect(generated_code).to_contain(`description: 'explicit description overrides jsdoc'`, 'generated description code check');
+      expect(generated_code).to_contain(`description: 'a simple flag'`, 'generated description code check');
    });
 
    it('should correctly parse an enum and collect its metadata', async () => {
@@ -195,25 +171,30 @@ export class EnumComponent {
 }\
 `;
 
+      const registry = new MockBuildTimeRegistry();
+      registry.resolver = new TypeResolver(registry, mock_strategy);
+      mock_strategy.registry = registry;
+      mock_strategy.resolver = registry.resolver;
+
       const ast = await swc.parse(mock_source_code, { syntax: 'typescript', tsx: false, decorators: true });
-      const visitor = new ReflectMetadataVisitor(mock_source_code, new Map(), 'test.ts', () => { }, () => { }, false, FileOrigin.User);
+      const visitor = new ReflectMetadataVisitor(mock_source_code, new Map(), 'test.ts', () => { }, () => { }, false, FileOrigin.User, registry);
       visitor.visitModule(ast);
 
       const metadata_map = visitor.get_collected_metadata();
-      expect(metadata_map.has('MyEnum')).toBe(true);
+      expect(metadata_map.has('MyEnum')).to_be(true, 'enum in metadata map');
 
       const enum_meta = metadata_map.get('MyEnum')!;
-      expect(enum_meta.definition_type).toBe('enum');
-      expect(enum_meta.is_reflectable).toBe(false);
-      expect(enum_meta.enum_members).toEqual([
+      expect(enum_meta.definition_type).to_be('enum', 'type check');
+      expect(enum_meta.is_reflectable).to_be(false, 'enum should not be marked as reflectable (classes only)');
+      expect(enum_meta.enum_members).to_equal([
          { name: 'A', value: 0 },
          { name: 'B', value: 5 },
          { name: 'C', value: 6 },
-      ]);
+      ], 'enum value calculation');
 
       const component_meta = metadata_map.get('EnumComponent');
-      expect(component_meta).toBeDefined();
-      expect(component_meta!.properties.find(p => p.property_key === 'state')?.type).toBe('MyEnum');
+      expect(component_meta).to_be_defined('class metadata present');
+      expect(component_meta!.properties.find(p => p.property_key === 'state')?.type).to_be('MyEnum', 'property type match');
    });
 
    it('should extract bit_width from @ReflectProperty decorator', async () => {
@@ -227,17 +208,22 @@ export class BitfieldComponent {
 }\
 `;
 
+      const registry = new MockBuildTimeRegistry();
+      registry.resolver = new TypeResolver(registry, mock_strategy);
+      mock_strategy.registry = registry;
+      mock_strategy.resolver = registry.resolver;
+
       const ast = await swc.parse(mock_source_code, { syntax: 'typescript', decorators: true });
-      const visitor = new ReflectMetadataVisitor(mock_source_code, new Map(), 'test.ts', () => { }, () => { }, false, FileOrigin.User);
+      const visitor = new ReflectMetadataVisitor(mock_source_code, new Map(), 'test.ts', () => { }, () => { }, false, FileOrigin.User, registry);
       visitor.visitModule(ast);
 
       const metadata_map = visitor.get_collected_metadata();
       const mock_metadata = metadata_map.get('BitfieldComponent');
-      expect(mock_metadata).toBeDefined();
+      expect(mock_metadata).to_be_defined('metadata present');
 
       const nibble_prop = mock_metadata!.properties.find(p => p.property_key === 'nibble')!;
-      expect(nibble_prop).toBeDefined();
-      expect(nibble_prop.bits).toBe(4);
+      expect(nibble_prop).to_be_defined('property metadata found');
+      expect(nibble_prop.bits).to_be(4, 'bits metadata extraction');
    });
 
    it('should extract default_value from @ReflectProperty decorator', async () => {
@@ -251,16 +237,21 @@ export class DefaultValueComponent {
 }\
 `;
 
+      const registry = new MockBuildTimeRegistry();
+      registry.resolver = new TypeResolver(registry, mock_strategy);
+      mock_strategy.registry = registry;
+      mock_strategy.resolver = registry.resolver;
+
       const ast = await swc.parse(mock_source_code, { syntax: 'typescript', decorators: true });
-      const visitor = new ReflectMetadataVisitor(mock_source_code, new Map(), 'test.ts', () => { }, () => { }, false, FileOrigin.User);
+      const visitor = new ReflectMetadataVisitor(mock_source_code, new Map(), 'test.ts', () => { }, () => { }, false, FileOrigin.User, registry);
       visitor.visitModule(ast);
 
       const metadata_map = visitor.get_collected_metadata();
       const mock_metadata = metadata_map.get('DefaultValueComponent');
-      expect(mock_metadata).toBeDefined();
+      expect(mock_metadata).to_be_defined('metadata present');
 
       const prop = mock_metadata!.properties.find(p => p.property_key === 'data')!;
-      expect(prop.default_value).toEqual('Hello, World!');
+      expect(prop.default_value).to_equal('Hello, World!', 'default value literal extraction');
    });
 
    it('should throw an error for a non-literal default_value', async () => {
@@ -273,10 +264,16 @@ export class InvalidDefaultComponent {
    timestamp!: t<u64>;
 }\
 `;
-      const ast = await swc.parse(mock_source_code, { syntax: 'typescript', decorators: true });
-      const visitor = new ReflectMetadataVisitor(mock_source_code, new Map(), 'test.ts', () => { }, () => { }, false, FileOrigin.User);
 
-      expect(() => visitor.visitModule(ast)).toThrow(/unsupported expression type 'NewExpression' in default value/);
+      const registry = new MockBuildTimeRegistry();
+      registry.resolver = new TypeResolver(registry, mock_strategy);
+      mock_strategy.registry = registry;
+      mock_strategy.resolver = registry.resolver;
+
+      const ast = await swc.parse(mock_source_code, { syntax: 'typescript', decorators: true });
+      const visitor = new ReflectMetadataVisitor(mock_source_code, new Map(), 'test.ts', () => { }, () => { }, false, FileOrigin.User, registry);
+
+      expect(() => visitor.visitModule(ast)).to_throw(/unsupported expression type 'NewExpression' in default value/, 'should reject complex expressions in default values');
    });
 
    it('should extract a default_value object for a nested guerrero struct property', async () => {
@@ -297,16 +294,21 @@ export class GameObject {
 }\
 `;
 
+      const registry = new MockBuildTimeRegistry();
+      registry.resolver = new TypeResolver(registry, mock_strategy);
+      mock_strategy.registry = registry;
+      mock_strategy.resolver = registry.resolver;
+
       const ast = await swc.parse(mock_source_code, { syntax: 'typescript', decorators: true });
-      const visitor = new ReflectMetadataVisitor(mock_source_code, new Map(), 'test.ts', () => { }, () => { }, false, FileOrigin.User);
+      const visitor = new ReflectMetadataVisitor(mock_source_code, new Map(), 'test.ts', () => { }, () => { }, false, FileOrigin.User, registry);
       visitor.visitModule(ast);
 
       const metadata_map = visitor.get_collected_metadata();
       const mock_metadata = metadata_map.get('GameObject');
-      expect(mock_metadata).toBeDefined();
+      expect(mock_metadata).to_be_defined('metadata present');
 
       const prop = mock_metadata!.properties.find(p => p.property_key === 'position')!;
-      expect(prop.default_value).toEqual({ x: 100, y: 200 });
+      expect(prop.default_value).to_equal({ x: 100, y: 200 }, 'nested object default value extraction');
    });
 
    it('should extract default_value from property initializers without a decorator', async () => {
@@ -327,31 +329,36 @@ export class Vec2 {
 export class InitializerComponent {
    health: t<u32> = DEFAULT_HEALTH;
    player_name: t<str> = 'default_player';
-   start_position: t<Vec2> = { x: 10, y: 20 }; // WILL type error
+   start_position: t<Vec2> = { x: 10, y: 20 }; // WILL type error, but is functional
    state: MyEnum = MyEnum.B;
 }\
 `;
 
+      const registry = new MockBuildTimeRegistry();
+      registry.resolver = new TypeResolver(registry, mock_strategy);
+      mock_strategy.registry = registry;
+      mock_strategy.resolver = registry.resolver;
+
       const ast = await swc.parse(mock_source_code, { syntax: 'typescript', decorators: true });
-      const visitor = new ReflectMetadataVisitor(mock_source_code, new Map(), 'test.ts', () => { }, () => { }, false, FileOrigin.User);
+      const visitor = new ReflectMetadataVisitor(mock_source_code, new Map(), 'test.ts', () => { }, () => { }, false, FileOrigin.User, registry);
       visitor.visitModule(ast);
 
       const metadata_map = visitor.get_collected_metadata();
 
       const enum_meta = metadata_map.get('MyEnum');
-      expect(enum_meta).toBeDefined();
+      expect(enum_meta).to_be_defined('enum metadata found');
 
       const mock_metadata = metadata_map.get('InitializerComponent');
-      expect(mock_metadata).toBeDefined();
+      expect(mock_metadata).to_be_defined('class metadata found');
 
       const health_prop = mock_metadata!.properties.find(p => p.property_key === 'health')!;
       const name_prop = mock_metadata!.properties.find(p => p.property_key === 'player_name')!;
       const pos_prop = mock_metadata!.properties.find(p => p.property_key === 'start_position')!;
       const state_prop = mock_metadata!.properties.find(p => p.property_key === 'state')!;
 
-      expect(health_prop.default_value).toEqual(100);
-      expect(name_prop.default_value).toBe('default_player');
-      expect(pos_prop.default_value).toEqual({ x: 10, y: 20 });
-      expect(state_prop.default_value).toBe(5);
+      expect(health_prop.default_value).to_equal(100, 'constant initializer extraction');
+      expect(name_prop.default_value).to_be('default_player', 'string literal initializer extraction');
+      expect(pos_prop.default_value).to_equal({ x: 10, y: 20 }, 'object literal initializer extraction');
+      expect(state_prop.default_value).to_be(5, 'enum member initializer extraction');
    });
 });

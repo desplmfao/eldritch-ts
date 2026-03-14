@@ -42,7 +42,7 @@ to get started with the code:
    ```
 5.  **run tests:** ensure all existing tests pass before you start making changes. this command first compiles all test files into the `tests-dist/` directories and then runs the test suite. (esbuild sometimes puts useless noise on a build fail so there is stuff to remove it)
    ```bash
-   set -o pipefail; (bun scripts/compile_tests.ts && find . -path "*/tests-dist/**/*.test.*" | xargs bun test) 2>&1 | awk '{print} /all goroutines are asleep - deadlock!/ {exit 1}'
+   set -o pipefail; (bun run scripts/compile_tests.ts && bun run scripts/run_tests.ts) 2>&1 | awk '{print} /all goroutines are asleep - deadlock!/ {exit 1}'
    ```
 
 ## submitting a pull request

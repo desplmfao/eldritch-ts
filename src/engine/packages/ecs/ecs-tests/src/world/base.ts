@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,7 +8,7 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/ecs/ecs-tests/src/world/base.ts
  */
 
-import { describe, it, expect, beforeEach } from 'bun:test';
+import { describe, it, expect, before_each } from '@eldritch-engine/test/index';
 
 import { World } from '@eldritch-engine/ecs-core/world';
 import { Storage } from '@eldritch-engine/ecs-core/storage';
@@ -21,7 +21,6 @@ import { ResourceCommandBuffer } from '@eldritch-engine/ecs-core/ecs/resources/c
 import {
    ResourceEntitiesDeleted,
    ResourceComponentEntities,
-   ResourceComponentUpdates,
    ResourceWorldTick,
 } from '@eldritch-engine/ecs-core/ecs/resources/core';
 
@@ -31,39 +30,38 @@ export async function make_test(
    describe('base initialization', () => {
       let world: World;
 
-      beforeEach(() => {
+      before_each(() => {
          world = new World({
             storage_backend
          });
       });
 
       it('should create a new world instance', () => {
-         expect(world).toBeInstanceOf(World);
+         expect(world).to_be_instance_of(World);
       });
 
       it('should have a storage instance', () => {
-         expect(world.storage).toBeInstanceOf(Storage);
+         expect(world.storage).to_be_instance_of(Storage);
       });
 
       it('should not be initialized by default', () => {
-         expect(world.initialized).toBe(false);
+         expect(world.initialized).to_be(false);
       });
 
       it('should have an id generator', () => {
-         expect(world.id_generator).toBeDefined();
-         expect(world.id_generator.next().value).toBe(1);
+         expect(world.id_generator).to_be_defined();
+         expect(world.id_generator.next().value).to_be(1);
       });
 
       it('should initialize default core resources', () => {
-         expect(world.storage.get(ResourceEntitiesDeleted)).toBeInstanceOf(ResourceEntitiesDeleted);
-         expect(world.storage.get(ResourceComponentEntities)).toBeInstanceOf(ResourceComponentEntities);
-         expect(world.storage.get(ResourceComponentUpdates)).toBeInstanceOf(ResourceComponentUpdates);
-         expect(world.storage.get(ResourceWorldTick)).toBeInstanceOf(ResourceWorldTick);
-         expect(world.storage.get(ResourceLoopControl)).toBeInstanceOf(ResourceLoopControl);
+         expect(world.storage.get(ResourceEntitiesDeleted)).to_be_instance_of(ResourceEntitiesDeleted);
+         expect(world.storage.get(ResourceComponentEntities)).to_be_instance_of(ResourceComponentEntities);
+         expect(world.storage.get(ResourceWorldTick)).to_be_instance_of(ResourceWorldTick);
+         expect(world.storage.get(ResourceLoopControl)).to_be_instance_of(ResourceLoopControl);
       });
 
       it('should initialize a command buffer', () => {
-         expect(world.storage.get(ResourceCommandBuffer)).toBeInstanceOf(ResourceCommandBuffer);
+         expect(world.storage.get(ResourceCommandBuffer)).to_be_instance_of(ResourceCommandBuffer);
       });
    });
 }

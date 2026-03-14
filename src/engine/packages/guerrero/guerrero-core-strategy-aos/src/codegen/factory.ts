@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,8 +8,8 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core-strategy-aos/src/codegen/factory.ts
  */
 
-import type { SchemaLayout } from '@eldritch-engine/type-utils/guerrero/index';
-import type { IPropertyCodegen } from '@eldritch-engine/type-utils/guerrero/codegen';
+import type { MetadataClassExtracted, SchemaLayout } from '@eldritch-engine/type-utils/guerrero/index';
+import type { ICodegenMiddleware, IPropertyCodegen } from '@eldritch-engine/type-utils/guerrero/codegen';
 
 import { CodegenStrategyBase } from '@eldritch-engine/guerrero-core/codegen/factory';
 import { IMPORT_MAP as CORE_IMPORT_MAP } from '@eldritch-engine/guerrero-core/constants';
@@ -17,42 +17,95 @@ import { IMPORT_MAP as CORE_IMPORT_MAP } from '@eldritch-engine/guerrero-core/co
 import { IMPORT_MAP as AOS_IMPORT_MAP } from '@self/codegen/constants';
 
 import { FixedPrimitivePropgen } from '@self/codegen/propgen/primitives/index';
+import { FixedStringPropgen } from '@self/codegen/propgen/primitives/string/fixed';
 
 import { FixedArrayPropgen } from '@self/codegen/propgen/collections/array/fixed/index';
 import { DynamicArrayPropgen } from '@self/codegen/propgen/collections/array/dynamic/index';
+import { AbstractIndexedArrayPropgen } from '@self/codegen/propgen/collections/array/indexed_abstract/index';
 
 import { DynamicStringPropgen } from '@self/codegen/propgen/collections/string/index';
-import { DynamicHashMapPropgen } from '@self/codegen/propgen/collections/hashmap/index';
+import { DynamicBlobPropgen } from '@self/codegen/propgen/collections/blob/index';
+import { DynamicMapPropgen } from '@self/codegen/propgen/collections/map/index';
 import { DynamicSetPropgen } from '@self/codegen/propgen/collections/set/index';
 import { DynamicSparseSetPropgen } from '@self/codegen/propgen/collections/sparseset/index';
 
 import { StructPropgen } from '@self/codegen/propgen/composites/struct/index';
 import { TuplePropgen } from '@self/codegen/propgen/composites/tuple/index';
 import { UnionPropgen } from '@self/codegen/propgen/composites/union/index';
+import { AbstractPropgen } from '@self/codegen/propgen/composites/abstract/index';
+import { IntersectionPropgen } from '@self/codegen/propgen/composites/intersection/index';
+import { PickPropgen } from '@self/codegen/propgen/composites/pick/index';
+import { OmitPropgen } from '@self/codegen/propgen/composites/omit/index';
+import { RefPropgen } from '@self/codegen/propgen/composites/ref/index';
 
 import { EnumPropgen } from '@self/codegen/propgen/special/enum/index';
 
 export class CodegenStrategyAOS extends CodegenStrategyBase {
-   propgens: IPropertyCodegen[] = [
-      new UnionPropgen(),
-      new EnumPropgen(),
-      new TuplePropgen(),
-      new FixedPrimitivePropgen(),
-      new FixedArrayPropgen(),
-      new DynamicStringPropgen(),
-      new DynamicArrayPropgen(),
-      new DynamicHashMapPropgen(),
-      new DynamicSetPropgen(),
-      new DynamicSparseSetPropgen(),
-      new StructPropgen(),
-   ];
+   propgens: IPropertyCodegen[];
+
+   constructor(
+      /** */
+      external_propgens: IPropertyCodegen[] = [],
+      /** */
+      external_middlewares: ICodegenMiddleware[] = []
+   ) {
+      super();
+
+      this.propgens = [
+         ...external_propgens,
+         //
+         new AbstractIndexedArrayPropgen(),
+         new AbstractPropgen(),
+         new UnionPropgen(),
+         new EnumPropgen(),
+         new TuplePropgen(),
+         new FixedPrimitivePropgen(),
+         new FixedStringPropgen(),
+         new FixedArrayPropgen(),
+         new DynamicStringPropgen(),
+         new DynamicBlobPropgen(),
+         new DynamicArrayPropgen(),
+         new DynamicMapPropgen(),
+         new DynamicSetPropgen(),
+         new DynamicSparseSetPropgen(),
+         new PickPropgen(),
+         new OmitPropgen(),
+         new RefPropgen(),
+         new StructPropgen(),
+         new IntersectionPropgen(),
+      ];
+
+      this.middlewares = [
+         ...external_middlewares,
+         {
+            on_generate_methods: () => {
+               return `
+   [Symbol.dispose](): void {
+      this.free();
+   }
+`;
+            },
+            get_required_imports: () => new Set()
+         }
+      ];
+   }
 
    get_import_map(): ReadonlyMap<string, string> {
       if (!this.combined_import_map) {
-         this.combined_import_map = new Map([
+         const resolved_map = new Map<string, string>();
+
+         const all_entries = [
             ...CORE_IMPORT_MAP,
             ...AOS_IMPORT_MAP
-         ]);
+         ];
+
+         for (const [key, import_path] of all_entries) {
+            const resolved_path = this.registry.resolve_import_path_to_absolute(import_path);
+
+            resolved_map.set(key, resolved_path);
+         }
+
+         this.combined_import_map = resolved_map;
       }
 
       return this.combined_import_map;
@@ -60,53 +113,114 @@ export class CodegenStrategyAOS extends CodegenStrategyBase {
 
    generate_constructor_code(
       layout: SchemaLayout,
-      class_name: string
+      metadata: MetadataClassExtracted,
+      extensions: {
+         constructor_params: string;
+         this_assignments: string;
+         injected_properties: string;
+      },
+      parent_class_name?: string
    ): string {
       const has_defaults = layout.properties.some(p => p.default_value != null);
-      const initialization_call = has_defaults ? `\
+      const class_name = metadata.class_name;
+
+      const initialization_call = has_defaults
+         ? `\
       if (is_new_instance) {
-         this.#initialize_defaults();
-      }\
+         this.z_$initialize_defaults();
+      }
 ` : '';
 
-      return `
-   readonly __view!: DataView;
-   readonly __buffer!: ArrayBufferLike;
-   readonly __byte_offset!: Pointer;
-   readonly __allocator?: TlsfAllocator;
+      let super_call = '';
 
-   readonly __owner_constructor?: IViewConstructor<IView>;
-   readonly __owner_allocation_ptr?: Pointer;
+      if (parent_class_name) {
+         super_call = `\
+      super(
+         buffer,
+         byte_offset,
+         allocator,
+         //
+         owner_constructor,
+         owner_allocation_ptr,
+         //
+         is_new_instance,
+         //
+         ...args
+      );\
+`;
+      }
+
+      const is_abstract = metadata?.is_abstract ?? false;
+      let alignment_check = '';
+
+      if (
+         !is_abstract
+         && !parent_class_name
+      ) {
+         alignment_check = `
+      //\/ #if IS_SAFETY_ENABLED
+      if ((byte_offset % ${class_name}.z_$schema.alignment) !== 0) {
+         throw new Error(\`${class_name} byte_offset \${byte_offset} is not aligned to \${${class_name}.z_$schema.alignment}\`);
+      }
+      //\/ #endif
+`;
+      }
+
+      let internal_fields_injection = '';
+      let assignments = '';
+
+      if (!parent_class_name) {
+         const internal_fields = [
+            { name: 'z_$view', decl: '   readonly z_$view!: DataView;' },
+            { name: 'z_$views', decl: '   readonly z_$views!: IMemoryViews;' },
+            { name: 'z_$buffer', decl: '   readonly z_$buffer!: ArrayBufferLike;' },
+            { name: 'z_$byte_offset', decl: '   readonly z_$byte_offset!: Pointer;' },
+            { name: 'z_$allocator', decl: '   readonly z_$allocator?: IAllocator;' },
+            { name: 'z_$owner_constructor', decl: '   readonly z_$owner_constructor?: IViewConstructor<IView>;' },
+            { name: 'z_$owner_allocation_ptr', decl: '   readonly z_$owner_allocation_ptr?: Pointer;' },
+         ];
+
+         internal_fields_injection = internal_fields
+            .filter(field => !metadata.members.has(`property::${field.name}`))
+            .map(field => field.decl)
+            .join('\n');
+
+         assignments = `
+      this.z_$buffer = buffer;
+      this.z_$byte_offset = byte_offset;
+      this.z_$allocator = allocator;
+      this.z_$view = new DataView(buffer);
+      this.z_$views = get_memory_views(buffer);
+
+      this.z_$owner_constructor = owner_constructor;
+      this.z_$owner_allocation_ptr = owner_allocation_ptr;
+`;
+      }
+
+      return `
+${internal_fields_injection}
+${extensions.injected_properties}
 
    constructor(
       buffer: ArrayBufferLike,
       byte_offset: Pointer,
-      allocator?: TlsfAllocator,
+      allocator?: IAllocator,
       //
-      owner_constructor?: IViewConstructor<IView>,
-      owner_allocation_ptr?: Pointer,
+      owner_constructor: IViewConstructor<IView> | undefined,
+      owner_allocation_ptr: Pointer | undefined,
       //
-      is_new_instance: boolean = false
+      is_new_instance: boolean,
+      //
+      ...args: unknown[] // \${extensions.constructor_params}
    ) {
-      /// #if SAFETY
-      if ((byte_offset % ${class_name}.__schema.alignment) !== 0) {
-         throw new Error(\`${class_name} byte_offset \${byte_offset} is not aligned to \${${class_name}.__schema.alignment}\`);
-      }
-      /// #endif
-
-      this.__buffer = buffer;
-      this.__byte_offset = byte_offset;
-      this.__allocator = allocator;
-      this.__view = new DataView(buffer);
-
-      this.__owner_constructor = owner_constructor;
-      this.__owner_allocation_ptr = owner_allocation_ptr;
-
+${super_call}
+${alignment_check}
+${assignments}
+${extensions.this_assignments}
 ${initialization_call}
    }
 `;
    }
-
 
    generate_initialize_defaults_method_code(
       layout: SchemaLayout,
@@ -129,16 +243,14 @@ ${initialization_call}
          return;
       }
 
-      const initialization_code = `
-      // initialize properties with default values from schema
-${initialization_statements.join('\n')}\
+      const initialization_code = `\
+${initialization_statements.join('\n      ')} \
 `;
 
       return `\
-   #initialize_defaults(): void {
-${initialization_code}
-   }\
-`;
+   z_$initialize_defaults(): void {
+      ${initialization_code}
+   }`;
    }
 
    generate_free_method_code(
@@ -182,6 +294,17 @@ ${free_statements.join('\n')}
 
       return `\
 {
+      if (source == null) {
+         if (typeof this.z_$initialize_defaults === 'function') {
+            this.z_$initialize_defaults();
+         }
+
+         super.z_$copy_from?.(undefined);
+
+         return;
+      }
+
+      super.z_$copy_from?.(source);
 ${copy_statements}
    }`;
    }
@@ -212,7 +335,7 @@ ${copy_statements}
 
       return `\
 {
-      let hash = 17;
+      let hash = super.z_$hash?.() ?? 17;
 
 ${hash_statements_code.trimEnd()}
 
@@ -252,11 +375,13 @@ ${hash_statements_code.trimEnd()}
       }
 
       if (
-         this.__byte_offset === other.__byte_offset
-         && this.__buffer === other.__buffer
+         this.z_$byte_offset === other.z_$byte_offset
+         && this.z_$buffer === other.z_$buffer
       ) {
          return true;
       }
+      
+      // if (super.z_$equals && !super.z_$equals(other)) return false;
 
 ${equals_statements_code.trimEnd()}
 

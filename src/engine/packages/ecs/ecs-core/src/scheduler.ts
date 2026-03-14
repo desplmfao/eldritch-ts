@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,22 +8,39 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/ecs/ecs-core/src/scheduler.ts
  */
 
-import { get_metadata } from '@eldritch-engine/reflect/index';
-import { default_logger } from '@eldritch-engine/logger/logger';
+import { default_logger } from '@eldritch-engine/logger-core/logger';
 
 import type { IWorld } from '@self/types/world';
 import type { Plugin } from '@self/types/plugin';
 import type { SystemEntry, System, SystemDependencies } from '@self/types/system';
-import { Schedule } from '@self/types/schedule';
+import type { SystemSetConstructor, SystemSetConfig } from '@self/types/system_set';
+import { Schedule, SCHEDULE_TO_NAME } from '@self/types/schedule';
 
-import { ResourceCheckDependsComponent } from '@self/ecs/resources/core';
-import { ResourceReflectionMap } from '@self/ecs/resources/reflection';
+import { ResourceCheckDependsComponent, ResourceCurrentSchedule } from '@self/ecs/resources/core';
 
-import { METHOD_METADATA_KEY, resolve_and_execute } from '@self/reflect/index';
+import {
+   EventSystemCleaned,
+   EventSystemCreated,
+   EventSystemInitialized,
+   EventSystemStopped
+} from '@self/ecs/events/core_events';
+
+import { get_component_id } from '@self/registries';
+
+/** @internal */
+export const SCRATCH_SCHEDULE_LIST: Schedule[] = [];
+/** @internal */
+export const SCRATCH_SORT_ENTRIES: SystemEntry[] = [];
+/** @internal */
+export const SCRATCH_ADDED_NAMES: string[] = [];
+/** @internal */
+export const SCRATCH_REMOVED_NAMES: string[] = [];
 
 export class Scheduler {
-   #world: IWorld;
-   #owner_plugin: Plugin;
+   z_$world: IWorld;
+   z_$owner_plugin: Plugin;
+
+   z_$resource_check_dependencies_component: ResourceCheckDependsComponent;
 
    pending_additions: Map<
       System,
@@ -39,18 +56,27 @@ export class Scheduler {
    initialized_systems: Set<System> = new Set();
    cleaned_up_systems: Set<System> = new Set();
 
-   z$_resource_check_dependencies_component: ResourceCheckDependsComponent;
-   z$_resource_reflection_map: ResourceReflectionMap;
-
    constructor(
       world: IWorld,
       owner_plugin: Plugin
    ) {
-      this.#world = world;
-      this.#owner_plugin = owner_plugin;
+      this.z_$world = world;
+      this.z_$owner_plugin = owner_plugin;
 
-      this.z$_resource_check_dependencies_component = this.#world.storage.get(ResourceCheckDependsComponent)!;
-      this.z$_resource_reflection_map = this.#world.storage.get(ResourceReflectionMap)!;
+      this.z_$resource_check_dependencies_component = this.z_$world.storage.get(ResourceCheckDependsComponent)!;
+   }
+
+   /**
+    * configures the ordering constraints for a system set
+    * 
+    * @param set the class constructor of the system set to configure
+    * @param config the configuration object defining 'before' and 'after' constraints
+    */
+   configure_set(
+      set: SystemSetConstructor,
+      config: SystemSetConfig
+   ): void {
+      this.z_$world.master_scheduler.configure_set(set, config);
    }
 
    /** gets an active or pending system instance by its class type */
@@ -77,7 +103,7 @@ export class Scheduler {
          }
       }
 
-      /// #if SAFETY
+      /// #if IS_SAFETY_ENABLED
       {
          const message = `system of type '${system_type.name}' not found in scheduler`;
 
@@ -131,17 +157,26 @@ export class Scheduler {
       const logger = default_logger.get_namespaced_logger('<namespace>');
 
       const name = system.constructor.name;
-      const system_schedules = Array.isArray(schedules) ? schedules : [schedules];
+
+      SCRATCH_SCHEDULE_LIST.length = 0;
+
+      if (Array.isArray(schedules)) {
+         for (let i = 0; i < schedules.length; i++) {
+            SCRATCH_SCHEDULE_LIST.push(schedules[i]!);
+         }
+      } else {
+         SCRATCH_SCHEDULE_LIST.push(schedules);
+      }
 
       /// #if LOGGER_HAS_TRACE
-      const schedule_names = system_schedules
-         .map((s) => Schedule[s])
+      const schedule_names = SCRATCH_SCHEDULE_LIST
+         .map((s) => SCHEDULE_TO_NAME[s])
          .join(', ');
 
       logger.trace(`scheduling system '${name}' for addition to schedules: [${schedule_names}]`);
       /// #endif
 
-      /// #if SAFETY
+      /// #if IS_SAFETY_ENABLED
       if (!system.dependencies) {
          {
             const message = `cannot add system '${name}': missing required 'dependencies' property`;
@@ -149,7 +184,7 @@ export class Scheduler {
             logger.critical(message);
             throw new Error(message);
          }
-      } else if (!(system_schedules.length > 0)) {
+      } else if (!(SCRATCH_SCHEDULE_LIST.length > 0)) {
          {
             const message = `cannot add system '${name}': no target schedules provided`;
 
@@ -163,21 +198,38 @@ export class Scheduler {
 
       this.validate_dependencies(name, system.dependencies);
 
-      this.pending_additions.set(
-         system,
-         {
-            schedules: system_schedules,
-            order: system.order ?? 0
+      const final_schedules = [...SCRATCH_SCHEDULE_LIST];
+
+      if (this.pending_additions.has(system)) {
+         const existing = this.pending_additions.get(system)!;
+
+         for (const s of final_schedules) {
+            if (!existing.schedules.includes(s)) {
+               existing.schedules.push(s);
+            }
          }
-      );
+      } else {
+         this.pending_additions.set(
+            system,
+            {
+               schedules: final_schedules,
+               order: system.order ?? 0
+            }
+         );
+      }
 
       if (this.pending_removals.has(system)) {
          this.pending_removals.delete(system);
       }
 
-      this.#world.master_scheduler.register_system(this.#owner_plugin, system, system_schedules);
+      this.z_$world.master_scheduler.register_system(this.z_$owner_plugin, system, final_schedules);
 
-      await this.#world.notify('system_created', system);
+      const current_schedule = this.z_$world.storage.get(ResourceCurrentSchedule)?.data ?? Schedule.FixedUpdateFlush;
+      const event_writer = this.z_$world.storage_backend.event_get_writer(EventSystemCreated, current_schedule);
+
+      event_writer.send({
+         system_name: system.constructor.name
+      });
 
       return true;
    }
@@ -188,11 +240,16 @@ export class Scheduler {
    ) {
       const logger = default_logger.get_namespaced_logger('<namespace>');
 
+      const current_schedule = this.z_$world.storage.get(ResourceCurrentSchedule)?.data ?? Schedule.FixedUpdateFlush;
+      const event_writer = this.z_$world.storage_backend.event_get_writer(EventSystemStopped, current_schedule);
+
       if (this.pending_additions.has(system)) {
          this.pending_additions.delete(system);
-         this.#world.master_scheduler.unregister_system(this.#owner_plugin, system);
+         this.z_$world.master_scheduler.unregister_system(this.z_$owner_plugin, system);
 
-         await this.#world.notify('system_stopped', system);
+         event_writer.send({
+            system_name: system.constructor.name
+         });
 
          return;
       }
@@ -200,19 +257,25 @@ export class Scheduler {
       let exists_in_this_plugin = false;
 
       for (const schedule_set of this.systems_by_schedule.values()) {
-         if ([...schedule_set].some(entry => entry.system === system)) {
-            exists_in_this_plugin = true;
+         for (const entry of schedule_set) {
+            if (entry.system === system) {
+               exists_in_this_plugin = true;
 
+               break;
+            }
+         }
+
+         if (exists_in_this_plugin) {
             break;
          }
       }
 
-      /// #if SAFETY
+      /// #if IS_SAFETY_ENABLED
       if (
          !exists_in_this_plugin
          && !this.pending_removals.has(system)
       ) {
-         logger.warn(`attempted to remove system '${system.constructor.name}' from plugin '${this.#owner_plugin.constructor.name}', but it was not found as a pending or active system`);
+         logger.warn(`attempted to remove system '${system.constructor.name}' from plugin '${this.z_$owner_plugin.constructor.name}', but it was not found as a pending or active system`);
       }
       /// #endif
 
@@ -222,9 +285,11 @@ export class Scheduler {
       ) {
          this.pending_removals.add(system);
 
-         this.#world.master_scheduler.unregister_system(this.#owner_plugin, system);
+         this.z_$world.master_scheduler.unregister_system(this.z_$owner_plugin, system);
 
-         await this.#world.notify('system_stopped', system);
+         event_writer.send({
+            system_name: system.constructor.name
+         });
       }
    }
 
@@ -244,36 +309,50 @@ export class Scheduler {
       return unique_systems;
    }
 
-   async process_pending_systems_internal() {
+   process_pending_systems_internal() {
       const logger = default_logger.get_namespaced_logger('<namespace>');
 
       let structure_changed = false;
 
-      // TODO: add the logic for the added and removed names for the trace logs
-
       /// #if LOGGER_HAS_TRACE
+      SCRATCH_ADDED_NAMES.length = 0;
+      SCRATCH_REMOVED_NAMES.length = 0;
+
       if (
          this.pending_additions.size > 0 ||
          this.pending_removals.size > 0
       ) {
          logger.trace(`processing pending systems. removals: ${this.pending_removals.size}, additions: ${this.pending_additions.size}`);
       }
-
-      const added_system_names = new Set<string>();
-      const removed_system_names = new Set<string>();
       /// #endif
 
       if (this.pending_removals.size > 0) {
          for (const system_to_remove of this.pending_removals) {
+
+            /// #if LOGGER_HAS_TRACE
+            SCRATCH_REMOVED_NAMES.push(system_to_remove.constructor.name);
+            /// #endif
+
             for (const schedule_systems of this.systems_by_schedule.values()) {
-               const initial_size = schedule_systems.size;
-               const filtered = new Set([...schedule_systems].filter(e => e.system !== system_to_remove));
+               let changed = false;
 
-               if (filtered.size < initial_size) {
-                  const schedule_key = [...this.systems_by_schedule.entries()].find(entry => entry[1] === schedule_systems)?.[0];
+               SCRATCH_SORT_ENTRIES.length = 0;
 
-                  if (schedule_key != null) {
-                     this.systems_by_schedule.set(schedule_key, filtered);
+               for (const entry of schedule_systems) {
+                  if (entry.system !== system_to_remove) {
+                     SCRATCH_SORT_ENTRIES.push(entry);
+                  } else {
+                     changed = true;
+                  }
+               }
+
+               if (changed) {
+                  structure_changed = true;
+
+                  schedule_systems.clear();
+
+                  for (let i = 0; i < SCRATCH_SORT_ENTRIES.length; i++) {
+                     schedule_systems.add(SCRATCH_SORT_ENTRIES[i]!);
                   }
                }
             }
@@ -284,6 +363,11 @@ export class Scheduler {
 
       if (this.pending_additions.size > 0) {
          for (const [system, { schedules, order }] of this.pending_additions) {
+
+            /// #if LOGGER_HAS_TRACE
+            SCRATCH_ADDED_NAMES.push(system.constructor.name);
+            /// #endif
+
             for (const schedule of schedules) {
                if (!this.systems_by_schedule.has(schedule)) {
                   this.systems_by_schedule.set(schedule, new Set());
@@ -291,11 +375,33 @@ export class Scheduler {
 
                const schedule_systems = this.systems_by_schedule.get(schedule)!;
 
-               if (![...schedule_systems].some(e => e.system === system)) {
-                  schedule_systems.add({ system, order });
+               let already_exists = false;
 
-                  const sorted_entries = [...schedule_systems].sort((a, b) => a.order - b.order);
-                  this.systems_by_schedule.set(schedule, new Set(sorted_entries));
+               for (const entry of schedule_systems) {
+                  if (entry.system === system) {
+                     already_exists = true;
+
+                     break;
+                  }
+               }
+
+               if (!already_exists) {
+                  structure_changed = true;
+
+                  SCRATCH_SORT_ENTRIES.length = 0;
+
+                  for (const entry of schedule_systems) {
+                     SCRATCH_SORT_ENTRIES.push(entry);
+                  }
+
+                  SCRATCH_SORT_ENTRIES.push({ system, order });
+                  SCRATCH_SORT_ENTRIES.sort((a, b) => a.order - b.order);
+
+                  schedule_systems.clear();
+
+                  for (let i = 0; i < SCRATCH_SORT_ENTRIES.length; i++) {
+                     schedule_systems.add(SCRATCH_SORT_ENTRIES[i]!);
+                  }
                }
             }
          }
@@ -305,15 +411,15 @@ export class Scheduler {
 
       /// #if LOGGER_HAS_TRACE
       if (structure_changed) {
-         const removed_names = [...removed_system_names].join(', ');
-         const added_names = [...added_system_names].join(', ');
+         const removed_names = SCRATCH_REMOVED_NAMES.join(', ');
+         const added_names = SCRATCH_ADDED_NAMES.join(', ');
 
-         if (removed_system_names.size > 0) {
-            logger.trace(`system schedule structure updated due to removal of: ${removed_system_names.size === 1 ? removed_names : `[${removed_names}]`}`);
+         if (SCRATCH_REMOVED_NAMES.length > 0) {
+            logger.trace(`system schedule structure updated due to removal of: ${SCRATCH_REMOVED_NAMES.length === 1 ? removed_names : `[${removed_names}]`}`);
          }
 
-         if (added_system_names.size > 0) {
-            logger.trace(`system schedule structure updated due to addition of: ${added_system_names.size === 1 ? added_names : `[${added_names}]`}`);
+         if (SCRATCH_ADDED_NAMES.length > 0) {
+            logger.trace(`system schedule structure updated due to addition of: ${SCRATCH_ADDED_NAMES.length === 1 ? added_names : `[${added_names}]`}`);
          }
       }
       /// #endif
@@ -331,35 +437,34 @@ export class Scheduler {
       }
 
       try {
+         system.z_$locals_init(world);
+
          let result: boolean | void = true;
 
          if (system.initialize) {
-            if (get_metadata(METHOD_METADATA_KEY, system, 'initialize')) {
-               result = await resolve_and_execute(world, this.z$_resource_reflection_map, system, 'initialize', [world]) as boolean;
-            } else {
-               result = await system.initialize(world);
-            }
+            result = await system.initialize(world);
          }
 
          if (result === false) {
-            {
-               const message = `system '${system.constructor.name}' in plugin '${this.#owner_plugin.constructor.name}' returned false on initialize`;
+            const message = `system '${system.constructor.name}' in plugin '${this.z_$owner_plugin.constructor.name}' returned false on initialize`;
 
-               logger.critical(message);
-               throw new Error(message);
-            }
+            logger.critical(message);
+            throw new Error(message);
          }
 
          this.initialized_systems.add(system);
 
-         await this.#world.notify('system_initialized', system);
-      } catch (e) {
-         {
-            const message = `error initializing system '${system.constructor.name}' in plugin '${this.#owner_plugin.constructor.name}': ${e.message}`;
+         const current_schedule = this.z_$world.storage.get(ResourceCurrentSchedule)?.data ?? Schedule.FixedUpdateFlush;
+         const event_writer = this.z_$world.storage_backend.event_get_writer(EventSystemInitialized, current_schedule);
 
-            logger.critical(message);
-            throw new Error(message, { cause: e });
-         }
+         event_writer.send({
+            system_name: system.constructor.name
+         });
+      } catch (e) {
+         const message = `error initializing system '${system.constructor.name}' in plugin '${this.z_$owner_plugin.constructor.name}': ${e.message}`;
+
+         logger.critical(message);
+         throw new Error(message, { cause: e });
       }
    }
 
@@ -375,20 +480,23 @@ export class Scheduler {
 
       try {
          if (system.cleanup) {
-            if (get_metadata(METHOD_METADATA_KEY, system, 'cleanup')) {
-               await resolve_and_execute(world, this.z$_resource_reflection_map, system, 'cleanup', [world]);
-            } else {
-               await system.cleanup(world);
-            }
+            await system.cleanup(world);
          }
+
+         system.z_$locals_free();
 
          this.cleaned_up_systems.add(system);
          this.initialized_systems.delete(system);
 
-         await this.#world.notify('system_cleaned', system);
+         const current_schedule = this.z_$world.storage.get(ResourceCurrentSchedule)?.data ?? Schedule.FixedUpdateFlush;
+         const event_writer = this.z_$world.storage_backend.event_get_writer(EventSystemCleaned, current_schedule);
+
+         event_writer.send({
+            system_name: system.constructor.name
+         });
       } catch (e) {
          {
-            const message = `error cleaning up system '${system.constructor.name}' in plugin '${this.#owner_plugin.constructor.name}': ${e.message}`;
+            const message = `error cleaning up system '${system.constructor.name}' in plugin '${this.z_$owner_plugin.constructor.name}': ${e.message}`;
 
             logger.critical(message);
             throw new Error(message, { cause: e });
@@ -433,18 +541,16 @@ export class Scheduler {
       if (dependencies?.components) {
          logger.trace(`checking component dependencies for ${caller_name}...`);
 
-         if (!this.z$_resource_check_dependencies_component.data.has(caller_name)) {
-            this.z$_resource_check_dependencies_component.data.set(caller_name, new Set());
-         }
+         const cache = this.z_$resource_check_dependencies_component.data.emplace(caller_name);
 
-         const cache = this.z$_resource_check_dependencies_component.data.get(caller_name)!;
+         for (const ctor of dependencies.components) {
+            const id = get_component_id(ctor);
 
-         for (const name of dependencies.components) {
-            if (!cache.has(name)) {
-               /// #if SAFETY
-               if (!this.#world.component_is_registered(name)) {
+            if (!cache.has(id)) {
+               /// #if IS_SAFETY_ENABLED
+               if (!this.z_$world.component_is_registered(ctor)) {
                   {
-                     const message = `system dependency error for '${caller_name}': required component '${name}' is not registered in the world (no entity currently has this component)`;
+                     const message = `system dependency error for '${caller_name}': required component '${ctor.name}' (id ${id}) is not registered in the world (no entity currently has this component)`;
 
                      logger.critical(message);
                      throw new Error(message);
@@ -452,9 +558,17 @@ export class Scheduler {
                }
                /// #endif
 
-               cache.add(name);
+               cache.add(id);
             }
          }
       }
+   }
+
+   clear(): void {
+      this.pending_additions.clear();
+      this.pending_removals.clear();
+      this.systems_by_schedule.clear();
+      this.initialized_systems.clear();
+      this.cleaned_up_systems.clear();
    }
 }

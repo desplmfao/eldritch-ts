@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,39 +8,30 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core-strategy-aos/src/runtime/skeletons/fixed/fixed-primitive.ts
  */
 
-import type { IView, IViewConstructor, Pointer, SchemaLayout } from '@eldritch-engine/type-utils/guerrero/index';
+import type { IAllocator, IViewConstructor, IView, Pointer } from '@eldritch-engine/type-utils/guerrero/index';
+import { Struct } from '@eldritch-engine/type-utils/guerrero/struct';
 
-import type { TlsfAllocator } from '@eldritch-engine/guerrero-core/runtime/allocator/allocator';
-
-export class PrimitiveView<T extends number | bigint | boolean> implements IView {
-
-   static __schema: SchemaLayout;
-
-   readonly __view: DataView;
-   readonly __buffer: ArrayBufferLike;
-   readonly __byte_offset: Pointer;
-   readonly __allocator?: TlsfAllocator;
-
-   readonly __owner_constructor?: IViewConstructor<IView>;
-   readonly __owner_allocation_ptr?: Pointer;
-
+export class PrimitiveView<T extends number | bigint | boolean> extends Struct {
    constructor(
       buffer: ArrayBufferLike,
       byte_offset: Pointer,
-      allocator?: TlsfAllocator,
+      allocator: IAllocator | undefined,
       //
-      owner_constructor?: IViewConstructor<IView>,
-      owner_allocation_ptr?: Pointer,
+      owner_constructor: IViewConstructor<IView> | undefined,
+      owner_allocation_ptr: Pointer | undefined,
       //
-      is_new_instance: boolean = false
+      is_new_instance: boolean
    ) {
-      this.__buffer = buffer;
-      this.__byte_offset = byte_offset;
-      this.__allocator = allocator;
-      this.__view = new DataView(buffer);
-
-      this.__owner_constructor = owner_constructor;
-      this.__owner_allocation_ptr = owner_allocation_ptr;
+      super(
+         buffer,
+         byte_offset,
+         allocator,
+         //
+         owner_constructor,
+         owner_allocation_ptr,
+         //
+         is_new_instance
+      );
    }
 
    get value(): T {
@@ -49,5 +40,15 @@ export class PrimitiveView<T extends number | bigint | boolean> implements IView
 
    set value(v: T) {
       throw new Error('not implemented');
+   }
+
+   override z_$copy_from(
+      source: T
+   ): void {
+      if (source == null) {
+         return;
+      }
+
+      this.value = source;
    }
 }

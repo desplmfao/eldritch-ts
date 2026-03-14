@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,14 +8,28 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/shared/packages/utils/src/misc.ts
  */
 
+import { Glob } from 'bun';
+
 import { default as path } from 'node:path';
 import { default as fs } from 'node:fs/promises';
 import { constants as fs_constants } from 'node:fs';
 
-import { default_logger } from '@eldritch-engine/logger/logger';
+// TODO: implement browser version
+export function normalize_path(file_path: string): string {
+   if (
+      file_path.startsWith('.')
+      || file_path.startsWith('/')
+      || file_path.startsWith('~')
+      || /^[a-zA-Z]:\\/.test(file_path)
+   ) {
+      return path.resolve(file_path).split(path.sep).join('/');
+   }
+
+   return file_path.split(path.sep).join('/');
+}
 
 export async function find_git_root(start_dir: string): Promise<string | undefined> {
-   let current_dir: string = path.resolve(start_dir);
+   let current_dir: string = normalize_path(start_dir);
 
    while (true) {
       const git_path: string = path.join(current_dir, '.git');
@@ -42,116 +56,239 @@ export async function find_git_root(start_dir: string): Promise<string | undefin
    }
 }
 
-async function find_submodule_roots(
-   project_root: string
-): Promise<string[]> {
-   const logger = default_logger.get_namespaced_logger('<namespace>');
-
-   const gitmodules_path = path.join(project_root, '.gitmodules');
-   const submodule_roots: string[] = [];
+export async function get_pnpm_workspace_patterns(project_root: string): Promise<string[]> {
+   const workspace_file = path.join(project_root, 'pnpm-workspace.yaml');
 
    try {
-      const content = await fs.readFile(gitmodules_path, 'utf-8');
-      const path_regex = /^\s*path\s*=\s*(.*)$/gm;
-      let match: RegExpExecArray | null;
+      await fs.access(workspace_file);
 
-      while ((match = path_regex.exec(content)) != null) {
-         if (match[1]) {
-            const submodule_dir = path.join(project_root, match[1].trim());
+      const content = await fs.readFile(workspace_file, 'utf-8');
+      const lines = content.split('\n');
+      const patterns: string[] = [];
 
-            try {
-               await fs.access(submodule_dir);
+      let inside_packages = false;
 
-               submodule_roots.push(submodule_dir);
-            } catch (e) {
-               logger.warn(`found submodule path '${match[1].trim()}' in .gitmodules but directory does not exist at '${submodule_dir}'`);
+      for (let line of lines) {
+         const comment_idx = line.indexOf('#');
+
+         if (comment_idx > -1) {
+            line = line.substring(0, comment_idx);
+         }
+
+         line = line.trim();
+
+         if (!line) {
+            continue;
+         }
+
+         if (line.startsWith('packages:')) {
+            inside_packages = true;
+
+            continue;
+         }
+
+         if (inside_packages) {
+            if (line.startsWith('-')) {
+               let pattern = line.substring(1).trim();
+
+               if (
+                  (
+                     pattern.startsWith(`"`)
+                     && pattern.endsWith(`"`)
+                  )
+                  || (
+                     pattern.startsWith(`'`)
+                     && pattern.endsWith(`'`)
+                  )
+               ) {
+                  pattern = pattern.slice(1, -1);
+               }
+
+               patterns.push(pattern);
+            } else if (/^[a-zA-Z0-9_-]+:/.test(line)) {
+               inside_packages = false;
             }
          }
       }
-   } catch (e) {
-      /* ignore if .gitmodules doesn't exist */
-   }
 
-   return submodule_roots;
+      return patterns;
+   } catch {
+      return [];
+   }
 }
 
-export async function find_all_source_roots(
-   project_root: string,
-   project_pkg_json?: any
-): Promise<string[]> {
-   const logger = default_logger.get_namespaced_logger('<namespace>');
+export function gitignore_to_regex(rule: string): RegExp {
+   let pattern = rule.replace(/[.+^${}()|[\]\\]/g, '\\$&');
 
-   const source_roots = new Set<string>();
+   if (pattern.endsWith('/')) {
+      pattern = pattern.slice(0, -1);
+   }
 
-   source_roots.add(path.join(project_root, 'src'));
+   pattern = pattern.replace(/\*\*/g, '.*');
+   pattern = pattern.replace(/\*/g, '[^/]*');
+   pattern = pattern.replace(/\?/g, '.');
 
-   // check for explicit engine path in package.json first
-   if (project_pkg_json?.engine_path) {
-      const engine_path = path.resolve(project_root, project_pkg_json.engine_path);
+   if (pattern.startsWith('/')) {
+      pattern = '^' + pattern.slice(1);
+   } else {
+      pattern = '(^|/)' + pattern;
+   }
+
+   pattern = pattern + '($|/)';
+
+   return new RegExp(pattern);
+}
+
+export async function load_gitignore_regexes(project_root: string): Promise<RegExp[]> {
+   const regexes: RegExp[] = [];
+
+   const gitignore_path = path.join(project_root, '.gitignore');
+
+   try {
+      const content = await fs.readFile(gitignore_path, 'utf-8');
+      const lines = content.split('\n');
+
+      for (const line of lines) {
+         const trimmed = line.trim();
+
+         if (
+            !trimmed
+            || trimmed.startsWith('#')
+         ) {
+            continue;
+         }
+
+         if (trimmed.startsWith('!')) {
+            continue;
+         }
+
+         try {
+            regexes.push(gitignore_to_regex(trimmed));
+         } catch {
+            // ignore
+         }
+      }
+   } catch {
+      // ignore
+   }
+
+   return regexes;
+}
+
+export async function resolve_pnpm_workspace_roots(project_root: string): Promise<string[]> {
+   const roots = new Set<string>();
+
+   const patterns = await get_pnpm_workspace_patterns(project_root);
+   const ignore_regexes = await load_gitignore_regexes(project_root);
+
+   for (const pattern of patterns) {
+      if (pattern.startsWith('!')) {
+         continue;
+      }
+
+      let search_base = project_root;
+      let glob_pattern = pattern;
+
+      if (pattern.includes('..')) {
+         const parts = pattern.split(/\/|\\/);
+         const first_glob_index = parts.findIndex(p => p.includes('*'));
+
+         if (first_glob_index > -1) {
+            const static_path = parts.slice(0, first_glob_index).join('/');
+
+            search_base = path.resolve(project_root, static_path);
+            glob_pattern = parts.slice(first_glob_index).join('/');
+         } else {
+            const direct_path = path.resolve(project_root, pattern);
+
+            try {
+               const stat = await fs.stat(direct_path);
+               const rel_path = path.relative(project_root, direct_path);
+               const normalized_rel = rel_path.split(path.sep).join('/');
+
+               const is_ignored = ignore_regexes.some(r => r.test(normalized_rel));
+
+               if (
+                  stat.isDirectory()
+                  && !is_ignored
+               ) {
+                  roots.add(normalize_path(direct_path));
+               }
+            } catch {
+               // ignore
+            }
+
+            continue;
+         }
+      }
 
       try {
-         await fs.access(engine_path);
-         logger.trace(`found engine root via 'engine_path' in package.json: ${engine_path}`);
+         const glob = new Glob(glob_pattern);
 
-         source_roots.add(path.join(engine_path, 'src'));
+         for await (const match of glob.scan({ cwd: search_base, absolute: true, onlyFiles: false })) {
+            const stat = await fs.stat(match);
 
-         return Array.from(source_roots);
-      } catch (e) {
-         logger.warn(`'engine_path' in package.json points to a non-existent directory: '${engine_path}'`);
+            if (stat.isDirectory()) {
+               const normalized_full_path = normalize_path(match);
+
+               const rel_path = path.relative(project_root, match);
+               const normalized_rel = rel_path.split(path.sep).join('/');
+
+               const is_ignored = ignore_regexes.some(r => r.test(normalized_rel));
+
+               if (!is_ignored) {
+                  roots.add(normalized_full_path);
+               }
+            }
+         }
+      } catch {
+         // ignore
       }
    }
 
-   // git submodules
-   const submodule_roots = await find_submodule_roots(project_root);
+   return Array.from(roots);
+}
 
-   if (submodule_roots.length > 0) {
-      logger.trace(`found engine and dependency roots via git submodules:`, submodule_roots);
+export async function find_all_source_roots(project_root: string): Promise<string[]> {
+   const source_roots = new Set<string>();
 
-      for (const root of submodule_roots) {
-         source_roots.add(path.join(root, 'src'));
+   source_roots.add(normalize_path(path.join(project_root, 'src')));
+
+   // check pnpm-workspace.yaml
+   const pnpm_workspace_roots = await resolve_pnpm_workspace_roots(project_root);
+
+   for (const root of pnpm_workspace_roots) {
+      try {
+         await fs.access(path.join(root, 'package.json'));
+
+         source_roots.add(normalize_path(root));
+
+         const src_path = path.join(root, 'src');
+
+         try {
+            await fs.access(src_path);
+
+            source_roots.add(normalize_path(src_path));
+         } catch {
+            // ignore
+         }
+      } catch {
+         // ignore
       }
-   }
-
-   // sibling directory
-   try {
-      const sibling_path = path.join(path.dirname(project_root), 'engine');
-      await fs.access(sibling_path);
-
-      logger.trace(`found engine root as sibling directory: ${sibling_path}`);
-
-      source_roots.add(path.join(sibling_path, 'src'));
-   } catch (e) {
-      /* ignore */
-   }
-
-   // current directory is the engine monorepo
-   try {
-      const pkg_json_path = path.join(project_root, 'package.json');
-      const content = await fs.readFile(pkg_json_path, 'utf-8');
-      const pkg = JSON.parse(content);
-
-      if (pkg.name === 'eldritch-monorepo') {
-         logger.trace(`assuming current project root is the engine monorepo: ${project_root}`);
-
-         source_roots.add(path.join(project_root, 'src'));
-      }
-   } catch (e) {
-      /* ignore */
    }
 
    return Array.from(source_roots);
 }
 
-
-const package_root_cache = new Map<string, { package_root: string; package_name: string } | null>();
+const package_root_cache = new Map<string, { package_root: string; package_name: string; } | null>();
 
 export async function find_package_root_and_name(
    start_dir: string
 ): Promise<{
    package_root: string;
-   package_name: string
+   package_name: string;
 } | null> {
-   const resolved_start_dir = path.resolve(start_dir);
+   const resolved_start_dir = normalize_path(path.resolve(start_dir));
 
    if (package_root_cache.has(resolved_start_dir)) {
       return package_root_cache.get(resolved_start_dir) ?? null;
@@ -209,8 +346,10 @@ export async function find_source_files_recursive(
    extensions: string[],
    exclude: (string | RegExp)[] = [
       'node_modules',
-      /.*-dist$/, // does not include dist or *-dist
-      /^\./ // does not start with a dot
+      'dist',
+      '__generated__',
+      /.*-dist$/,
+      /^\./
    ]
 ): Promise<string[]> {
    const files: string[] = [];
@@ -219,7 +358,7 @@ export async function find_source_files_recursive(
       const entries = await fs.readdir(dir, { withFileTypes: true });
 
       for (const entry of entries) {
-         const full_path = path.join(dir, entry.name);
+         const full_path = normalize_path(path.join(dir, entry.name));
 
          if (entry.isDirectory()) {
             const is_excluded = exclude.some(

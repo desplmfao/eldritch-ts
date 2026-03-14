@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -10,186 +10,19 @@
 
 import { default as path } from 'node:path';
 
-import * as swc from '@swc/core';
-import { Visitor } from '@swc/core/Visitor.js';
+import * as swc from '@swc/core/index';
+
+import { apply_code_transformations_fast, type CodeTransformation } from '@eldritch-engine/utils/std/string';
+import { find_nearest_sequence, CORRECTION_SEARCH_RADIUS } from '@eldritch-engine/utils/safe_replace';
 
 import { PLUGIN_NAME } from '@self/constants';
 import type { LogFilterTransformOptions } from '@self/types';
 import { LogFilterVisitor } from '@self/visitor';
 
-class UnusedLoggerRemover extends Visitor {
-   logger_declarations = new Set<string>();
-   used_loggers = new Set<string>();
-   is_collecting = true;
-
-   readonly absolute_file_path: string;
-   readonly project_root_path: string;
-   readonly source_code: string;
-   readonly verbose: boolean;
-   ast_start_span: number = 0;
-
-   constructor(
-      absolute_file_path: string,
-      project_root_path: string,
-      source_code: string,
-      verbose: boolean
-   ) {
-      super();
-      this.absolute_file_path = absolute_file_path;
-      this.project_root_path = project_root_path;
-      this.source_code = source_code;
-      this.verbose = verbose;
-   }
-
-   get_line_from_offset(offset: number): number {
-      if (offset < 0) {
-         return 1;
-      }
-
-      const relative_offset = offset - this.ast_start_span;
-      const valid_offset = Math.min(relative_offset, this.source_code.length);
-
-      let line_number = 1;
-
-      for (let i = 0; i < valid_offset; i++) {
-         if (this.source_code[i] === '\n') {
-            line_number++;
-         }
-      }
-
-      return line_number;
-   }
-
-   override visitModule(module: swc.Module): swc.Module {
-      this.ast_start_span = module.span.start;
-
-      this.is_collecting = true;
-      super.visitModule(module);
-
-      this.is_collecting = false;
-
-      return super.visitModule(module);
-   }
-
-   override visitVariableDeclarator(decl: swc.VariableDeclarator): swc.VariableDeclarator {
-      if (
-         this.is_collecting &&
-         decl.id.type === 'Identifier' &&
-         decl.init?.type === 'CallExpression' &&
-         decl.init.callee.type === 'MemberExpression' &&
-         decl.init.callee.property.type === 'Identifier' &&
-         decl.init.callee.property.value === 'get_namespaced_logger'
-      ) {
-         this.logger_declarations.add(decl.id.value);
-      }
-
-      return decl;
-   }
-
-   override visitCallExpression(expr: swc.CallExpression): swc.Expression {
-      if (
-         this.is_collecting &&
-         expr.callee.type === 'MemberExpression' &&
-         expr.callee.object.type === 'Identifier' &&
-         this.logger_declarations.has(expr.callee.object.value)
-      ) {
-         this.used_loggers.add(expr.callee.object.value);
-      }
-
-      return super.visitCallExpression(expr);
-   }
-
-   override visitModuleItem(item: swc.ModuleItem): swc.ModuleItem {
-      if (this.is_collecting) {
-         return super.visitModuleItem(item);
-      }
-
-      if (item.type === 'ExportDeclaration' && item.declaration.type === 'VariableDeclaration') {
-         const original_declarations = item.declaration.declarations;
-
-         const filtered_declarations = original_declarations.filter(d => {
-            if (d.id.type === 'Identifier') {
-               const var_name = d.id.value;
-               const is_unused_logger = this.logger_declarations.has(var_name) && !this.used_loggers.has(var_name);
-
-               if (is_unused_logger && this.verbose) {
-                  const line_num = this.get_line_from_offset(d.span.start);
-                  const file_loc = path.relative(this.project_root_path, this.absolute_file_path);
-
-                  console.debug(`[${PLUGIN_NAME}] ${file_loc}:${line_num}: -> removing unused exported logger declaration '${var_name}'`);
-               }
-
-               return !is_unused_logger;
-            }
-
-            return true;
-         });
-
-         if (filtered_declarations.length === 0) {
-            return {
-               type: 'EmptyStatement',
-               span: item.span
-            };
-         }
-
-         item.declaration.declarations = filtered_declarations;
-
-         return item;
-      }
-
-      return super.visitModuleItem(item);
-   }
-
-   override visitStatement(stmt: swc.Statement): swc.Statement {
-      if (this.is_collecting) {
-         return super.visitStatement(stmt);
-      }
-
-      if (stmt.type === 'VariableDeclaration') {
-         const original_declarations = stmt.declarations;
-
-         const filtered_declarations = original_declarations.filter(d => {
-            if (d.id.type === 'Identifier') {
-               const var_name = d.id.value;
-               const is_unused_logger = this.logger_declarations.has(var_name) && !this.used_loggers.has(var_name);
-
-               if (is_unused_logger && this.verbose) {
-                  const line_num = this.get_line_from_offset(d.span.start);
-                  const file_loc = path.relative(this.project_root_path, this.absolute_file_path);
-
-                  console.debug(`[${PLUGIN_NAME}] ${file_loc}:${line_num}: -> removing unused logger declaration '${var_name}'`);
-               }
-
-               return !is_unused_logger;
-            }
-
-            return true;
-         });
-
-         if (filtered_declarations.length === 0) {
-            return {
-               type: 'EmptyStatement',
-               span: stmt.span
-            };
-         }
-
-         stmt.declarations = filtered_declarations;
-
-         return stmt;
-      }
-
-      return super.visitStatement(stmt);
-   }
-
-   override visitTsType(n: swc.TsType): swc.TsType {
-      return n;
-   }
-}
-
 export async function apply_log_filter_transform(
    code: string,
    options: LogFilterTransformOptions
-): Promise<{ code: string; map?: string }> {
+): Promise<string> {
    const { verbose = false } = options;
    const file_path_for_logging = path.relative(options.project_root_path, options.absolute_file_path).split(path.sep).join('/');
 
@@ -198,40 +31,112 @@ export async function apply_log_filter_transform(
    }
 
    try {
-      let ast: swc.Module = await swc.parse(code, options.parser_options);
+      const ast: swc.Module = await swc.parse(code, options.parser_options);
 
       const log_filter_visitor = new LogFilterVisitor(
          options.filter_settings,
          options.package_info,
          options.absolute_file_path,
          options.project_root_path,
-         options.source_code,
+         code,
          verbose
       );
 
-      ast = log_filter_visitor.visitModule(ast);
+      log_filter_visitor.visitModule(ast);
 
-      // does nothing sometimes
-      const unused_logger_remover = new UnusedLoggerRemover(
-         options.absolute_file_path,
-         options.project_root_path,
-         options.source_code,
-         verbose
-      );
+      const visitor_transformations: CodeTransformation[] = [];
 
-      const final_ast = unused_logger_remover.visitModule(ast);
+      for (const [name, decl] of log_filter_visitor.logger_declarations) {
+         if (!decl.is_kept) {
+            const start = decl.span.start - log_filter_visitor.ast_start_span;
+            const end = decl.span.end - log_filter_visitor.ast_start_span;
+            const length = end - start;
 
-      const print_result = await swc.print(final_ast, options.print_options);
-
-      if (verbose) {
-         console.debug(`[${PLUGIN_NAME}] log filter transform applied successfully to ${file_path_for_logging}`);
+            visitor_transformations.push({
+               start,
+               end,
+               text: ' '.repeat(length)
+            });
+         }
       }
 
-      return print_result;
-   } catch (e) {
-      const message = `[${PLUGIN_NAME}] swc error during log filter transform for ${file_path_for_logging}: ${e.message}`;
+      const all_transformations = [
+         ...log_filter_visitor.transformations,
+         ...visitor_transformations
+      ];
 
-      console.error(message, e.stack || e);
+      if (all_transformations.length === 0) {
+         if (verbose) {
+            console.debug(`[${PLUGIN_NAME}] no transformations needed for ${file_path_for_logging}`);
+         }
+
+         return code;
+      }
+
+      const code_bytes = new TextEncoder().encode(code);
+      const corrected_transformations: CodeTransformation[] = [];
+
+      for (const t of all_transformations) {
+         const original_length = t.end - t.start;
+
+         let corrected_start: number | null = null;
+
+         if (t.anchor) {
+            const anchor_bytes = new TextEncoder().encode(t.anchor);
+
+            corrected_start = find_nearest_sequence(
+               code_bytes,
+               anchor_bytes,
+               t.start,
+               CORRECTION_SEARCH_RADIUS
+            );
+         }
+
+         if (corrected_start === null) {
+            const reported_slice = code_bytes.subarray(t.start, t.end);
+
+            corrected_start = find_nearest_sequence(
+               code_bytes,
+               reported_slice,
+               t.start,
+               CORRECTION_SEARCH_RADIUS
+            );
+         }
+
+         if (corrected_start !== null) {
+            if (corrected_start !== t.start) {
+               if (verbose) {
+                  console.debug(`[${PLUGIN_NAME}] corrected span drift in ${file_path_for_logging}: [${t.start}, ${t.end}] -> [${corrected_start}, ${corrected_start + original_length}]`);
+               }
+
+               corrected_transformations.push({
+                  start: corrected_start,
+                  end: corrected_start + original_length,
+                  text: t.text
+               });
+            } else {
+               corrected_transformations.push(t);
+            }
+         } else {
+            if (verbose) {
+               console.warn(`[${PLUGIN_NAME}] could not find expected text/anchor sequence at ${t.start} for correction. proceeding with reported span.`);
+            }
+
+            corrected_transformations.push(t);
+         }
+      }
+
+      const transformed_code = apply_code_transformations_fast(code, corrected_transformations);
+
+      if (verbose) {
+         console.debug(`[${PLUGIN_NAME}] log filter transform applied successfully to ${file_path_for_logging} (${corrected_transformations.length} changes)`);
+      }
+
+      return transformed_code;
+   } catch (e) {
+      const message = `[${PLUGIN_NAME}] error during log filter transform for ${file_path_for_logging}: ${e instanceof Error ? e.message : String(e)}`;
+      console.error(message, e instanceof Error ? e.stack : e);
+
       throw new Error(message, { cause: e });
    }
 }

@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -10,12 +10,13 @@
 
 import { default as path } from 'node:path';
 
-import * as swc from '@swc/core';
+import * as swc from '@swc/core/index';
 
 export const SWC_PARSER_OPTIONS: swc.ParseOptions = {
    syntax: 'typescript',
    tsx: false,
    decorators: true,
+   dynamicImport: true,
 };
 
 export function map_dist_to_src(resolved_path: string): string {

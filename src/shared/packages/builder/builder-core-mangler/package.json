@@ -1,6 +1,6 @@
 {
    "name": "@eldritch-engine/builder-core-mangler",
-   "version": "0.1.0-pre.alpha.1",
+   "version": "0.1.0-pre.alpha.2",
    "description": "core build-time logic for symbol mangling and constant folding optimizations",
    "license": "MPL-2.0",
    "private": false,
@@ -25,7 +25,7 @@
    },
    "dependencies": {
       "@eldritch-engine/type-utils": "workspace:*",
-      "@swc/core": "^1.13.20"
+      "@swc/core": "^1.15.18"
    },
    "devDependencies": {
       "@eldritch-engine/tsconfig": "workspace:*"

@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -9,20 +9,21 @@
  */
 
 import type { IWorld } from '@self/types/world';
+import type { System } from '@self/types/system';
 import { Plugin } from '@self/types/plugin';
 import { Schedule } from '@self/types/schedule';
 
-import { SystemApplyEntityCommands } from '@self/ecs/systems/apply_entity_commands';
+import type { Scheduler } from '@self/scheduler';
 
-import { EventOnRelationshipChildOfAdded } from '@self/ecs/systems/events/relationship/child_of_added';
-import { EventOnRelationshipChildOfRemoved } from '@self/ecs/systems/events/relationship/child_of_removed';
-import { EventOnRelationshipMemberOfAdded } from '@self/ecs/systems/events/grouping/member_of_added';
-import { EventOnRelationshipMemberOfRemoved } from '@self/ecs/systems/events/grouping/member_of_removed';
-import { EventOnTagAdded } from '@self/ecs/systems/events/collaring/tag_added';
-import { EventOnTagRemoved } from '@self/ecs/systems/events/collaring/tag_removed';
+import { SystemCycleReactivity } from '@self/ecs/systems/cycle_reactivity';
+import { SystemApplyCommands } from '@self/ecs/systems/apply_commands';
+import { SystemHistoryCapture } from '@self/ecs/systems/history_capture';
+
+import { SystemRelationshipChildOfAdded, SystemRelationshipChildOfRemoved } from '@self/ecs/systems/events/relationship/child_of';
+import { SystemRelationshipMemberOfAdded, SystemRelationshipMemberOfRemoved } from '@self/ecs/systems/events/relationship/member_of';
+import { SystemTagAdded, SystemTagRemoved } from '@self/ecs/systems/events/collaring/tags';
 
 import { ResourceRelationshipRegistry } from '@self/ecs/resources/relationship';
-import { ResourceReflectionMap } from '@self/ecs/resources/reflection';
 
 import { ComponentChildOf } from '@self/ecs/components/relationship/child_of';
 import { ComponentChildren } from '@self/ecs/components/relationship/children';
@@ -31,22 +32,91 @@ import { ComponentMemberOf } from '@self/ecs/components/grouping/member_of';
 
 import { relationship_register } from '@self/operations/relationship';
 
-import { inject_query, injection_type as injection_type_query } from '@self/reflect/builtins/query';
-import { inject_resource, injection_type as injection_type_resource } from '@self/reflect/builtins/resource';
-import { inject_local, injection_type as injection_type_local } from '@self/reflect/builtins/local';
+export async function register_in_all_flush_schedules(
+   scheduler: Scheduler,
+   systems: System[]
+) {
+   const systems_to_add: [Schedule, System][] = [];
+
+   const flush_schedules = [
+      Schedule.FirstStartupFlush,
+      Schedule.PreStartupFlush,
+      Schedule.StartupFlush,
+      Schedule.PostStartupFlush,
+      Schedule.LastStartupFlush,
+      //
+      Schedule.RenderFirstUpdateFlush,
+      Schedule.RenderPreUpdateFlush,
+      Schedule.RenderUpdateFlush,
+      Schedule.RenderPostUpdateFlush,
+      Schedule.RenderLastUpdateFlush,
+      //
+      Schedule.FixedFirstUpdateFlush,
+      Schedule.FixedPreUpdateFlush,
+      Schedule.FixedUpdateFlush,
+      Schedule.FixedPostUpdateFlush,
+      Schedule.FixedLastUpdateFlush,
+      //
+      Schedule.SubtickFlush
+   ];
+
+   for (const system of systems) {
+      for (const schedule of flush_schedules) {
+         systems_to_add.push([schedule, system]);
+      }
+   }
+
+   await scheduler.system_add_multiple(systems_to_add);
+}
+
+export async function register_in_all_logic_schedules(
+   scheduler: Scheduler,
+   systems: System[]
+) {
+   const systems_to_add: [Schedule, System][] = [];
+
+   const logic_schedules = [
+      Schedule.FirstStartup,
+      Schedule.PreStartup,
+      Schedule.Startup,
+      Schedule.PostStartup,
+      Schedule.LastStartup,
+      //
+      Schedule.RenderFirstUpdate,
+      Schedule.RenderPreUpdate,
+      Schedule.RenderUpdate,
+      Schedule.RenderPostUpdate,
+      Schedule.RenderLastUpdate,
+      //
+      Schedule.FixedFirstUpdate,
+      Schedule.FixedPreUpdate,
+      Schedule.FixedUpdate,
+      Schedule.FixedPostUpdate,
+      Schedule.FixedLastUpdate,
+      //
+      Schedule.Subtick
+   ];
+
+   for (const system of systems) {
+      for (const schedule of logic_schedules) {
+         systems_to_add.push([schedule, system]);
+      }
+   }
+
+   await scheduler.system_add_multiple(systems_to_add);
+}
 
 export class DefaultPlugins extends Plugin {
    async build(
       world: IWorld
    ) {
       const relationship_registry = world.storage.get(ResourceRelationshipRegistry)!;
-      const reflection_map = world.storage.get(ResourceReflectionMap)!;
 
       relationship_register(
          relationship_registry,
          //
-         ComponentChildOf.name,
-         ComponentChildren.name,
+         ComponentChildOf,
+         ComponentChildren,
          {
             linked_spawn: true
          }
@@ -55,29 +125,38 @@ export class DefaultPlugins extends Plugin {
       relationship_register(
          relationship_registry,
          //
-         ComponentMemberOf.name,
-         ComponentGroupMembers.name,
+         ComponentMemberOf,
+         ComponentGroupMembers,
          {
             linked_spawn: false
          }
       );
 
-      reflection_map.register_injection_resolver(injection_type_query, inject_query);
-      reflection_map.register_injection_resolver(injection_type_resource, inject_resource);
-      reflection_map.register_injection_resolver(injection_type_local, inject_local);
-
-      await world.subscribe('component_added', new EventOnRelationshipChildOfAdded());
-      await world.subscribe('component_removed', new EventOnRelationshipChildOfRemoved());
-
-      await world.subscribe('component_added', new EventOnRelationshipMemberOfAdded());
-      await world.subscribe('component_removed', new EventOnRelationshipMemberOfRemoved());
-
-      await world.subscribe('component_added', new EventOnTagAdded());
-      await world.subscribe('component_removed', new EventOnTagRemoved());
+      await register_in_all_flush_schedules(
+         this.scheduler,
+         [
+            new SystemApplyCommands(),
+         ]
+      );
 
       await this.scheduler.system_add_multiple([
-         [Schedule.FixedFlush, new SystemApplyEntityCommands()]
+         [[Schedule.LastStartupFlush, Schedule.FixedLastUpdateFlush, Schedule.RenderLastUpdateFlush], new SystemCycleReactivity()],
+         [[Schedule.LastStartupFlush, Schedule.FixedLastUpdate, Schedule.RenderLastUpdate], new SystemHistoryCapture()],
       ]);
+
+      await register_in_all_logic_schedules(
+         this.scheduler,
+         [
+            new SystemRelationshipChildOfAdded(),
+            new SystemRelationshipChildOfRemoved(),
+            //
+            new SystemRelationshipMemberOfAdded(),
+            new SystemRelationshipMemberOfRemoved(),
+            //
+            new SystemTagAdded(),
+            new SystemTagRemoved()
+         ]
+      );
 
       return true;
    }

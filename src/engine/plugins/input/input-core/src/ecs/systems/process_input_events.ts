@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,71 +8,83 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/plugins/input/input-core/src/ecs/systems/process_input_events.ts
  */
 
+import type { IGuerreroSet } from '@eldritch-engine/type-utils/guerrero/interfaces';
+
 import { System } from '@eldritch-engine/ecs-core/types/system';
 import type { Res } from '@eldritch-engine/ecs-core/types/markers';
 
-import type { RawInputEvent } from '@self/types/input';
-import type { PhysicalKey } from '@self/types/physical_keys';
-import type { DeviceId } from '@self/types/device';
+import { ActionData, RawInputEvent } from '@self/types/input';
+import { type PhysicalKey, PhysicalKey as PK } from '@self/types/physical_keys';
+import { type DeviceId, DEVICE_ID_MOUSE } from '@self/types/device';
 
 import { ResourceInputMap } from '@self/ecs/resources/input_map';
 import { ResourceActionState } from '@self/ecs/resources/action_state';
-import { ResourceInputAdapterHandle } from '@self/ecs/resources/input_adapter_handle';
 import { ResourceInputTimingConfig } from '@self/ecs/resources/input_timing_config';
+import { ResourceInputTrackingState } from '@self/ecs/resources/tracking_state';
+import { ResourceRawInput } from '@self/ecs/resources/raw_input';
 
-// TODO: move this into a resource
-/** internal state tracking for advanced press types per physical input */
-interface PhysicalInputState {
-   /** timestamp when the physical input was pressed down */
-   press_start_time: number;
-   /** timestamp when the physical input was last released */
-   last_release_time: number;
-   /** timestamp when the *release* of a valid tap occurred */
-   tap_detected_time: number;
-   /** flag to prevent hold firing multiple times per press */
-   hold_triggered: boolean;
-   /** is the physical input currently down? */
-   currently_pressed: boolean;
-}
+import { ResourceLoopControl } from '@eldritch-engine/ecs-core/ecs/resources/loop_control';
+import { ResourceCurrentSchedule } from '@eldritch-engine/ecs-core/ecs/resources/core';
+import { Schedule, is_fixed_schedule } from '@eldritch-engine/ecs-core/types/schedule';
+
+import {
+   input_map_get_tap_details,
+   input_map_get_hold_details,
+   input_map_get_double_tap_details,
+   input_map_get_button_action,
+   input_map_get_axis_action,
+   input_map_get_all_chord_keys,
+   input_map_get_chord_action_by_key
+} from '@self/logic/input_map';
+
+import {
+   action_state_pre_update,
+   action_state_update_axis_pair,
+   action_state_update,
+   action_state_ensure_entry
+} from '@self/logic/action_state';
+
+const RELATIVE_PHYSICAL_KEYS = [
+   PK.MouseMoveX,
+   PK.MouseMoveY,
+   PK.MouseWheelX,
+   PK.MouseWheelY
+] as const;
 
 export class SystemProcessInputEvents extends System {
    override order = -1_000_000_000;
 
-   #physical_input_tracker: Map<string, PhysicalInputState> = new Map();
-   #taps_this_tick: Set<string> = new Set();
-   #double_taps_this_tick: Set<string> = new Set();
-   #hold_starts_this_tick: Set<string> = new Set();
-   #hold_stops_this_tick: Set<string> = new Set();
-
-   override run_criteria(
-      adapter_handle: Res<ResourceInputAdapterHandle>
-   ): boolean {
-      return adapter_handle.adapter != null;
-   }
-
    update(
-      adapter_handle: Res<ResourceInputAdapterHandle>,
+      raw_input: Res<ResourceRawInput>,
       input_map: Res<ResourceInputMap>,
       action_state: Res<ResourceActionState>,
-      default_timing_config: Res<ResourceInputTimingConfig>
+      tracking_state: Res<ResourceInputTrackingState>,
+      default_timing_config: Res<ResourceInputTimingConfig>,
+      loop_control: Res<ResourceLoopControl>,
+      current_schedule: Res<ResourceCurrentSchedule>
    ) {
-      const input_adapter = adapter_handle.adapter!;
       const now = performance.now();
 
-      action_state.pre_update_tick();
+      let tick_start_time = 0;
+      const schedule = current_schedule.data ?? Schedule.FixedUpdate;
 
-      this.#taps_this_tick.clear();
-      this.#double_taps_this_tick.clear();
-      this.#hold_starts_this_tick.clear();
-      this.#hold_stops_this_tick.clear();
+      if (is_fixed_schedule(schedule)) {
+         tick_start_time = loop_control.last_fixed_tick_time_ms;
+      } else {
+         tick_start_time = loop_control.last_render_time_ms;
+      }
 
-      input_adapter.poll_gamepads?.();
+      action_state_pre_update(action_state);
 
-      const raw_events: RawInputEvent[] = input_adapter.drain_events();
+      tracking_state.taps_this_tick.clear();
+      tracking_state.double_taps_this_tick.clear();
+      tracking_state.hold_starts_this_tick.clear();
+      tracking_state.hold_stops_this_tick.clear();
 
-      const latest_physical_states_this_tick: Map<string, RawInputEvent> = new Map();
+      const consumed_inputs_this_frame = new Set<string>();
+      const latest_physical_states_this_tick = new Map<string, RawInputEvent>();
 
-      for (const event of raw_events) {
+      for (const event of raw_input.events) {
          const physical_key = `${event.physical_input}:${event.device_id}`;
          const existing_latest = latest_physical_states_this_tick.get(physical_key);
 
@@ -83,91 +95,137 @@ export class SystemProcessInputEvents extends System {
             latest_physical_states_this_tick.set(physical_key, event);
          }
 
-         if (
-            event.physical_input.startsWith('key_')
-            || event.physical_input.startsWith('mouse_button')
-            || event.physical_input.startsWith('gamepad_button')
-            || event.physical_input.startsWith('gamepad_dpad')
-         ) {
-            this.#process_physical_button_event(event, default_timing_config, input_map);
+         if (event.pressed) {
+            raw_input.active_physical_keys.set(event.physical_input, true);
+         } else {
+            raw_input.active_physical_keys.set(event.physical_input, false);
+
+            tracking_state.suppressed_keys.delete(physical_key);
+         }
+
+         const is_relative = RELATIVE_PHYSICAL_KEYS.includes(event.physical_input as (typeof RELATIVE_PHYSICAL_KEYS)[number]);
+
+         if (!is_relative) {
+            this.z_$process_physical_button_timing(event, default_timing_config, input_map, tracking_state);
          }
       }
 
-      this.#update_ongoing_holds(now, default_timing_config, input_map);
-
-      this.#update_action_state_from_physical(
-         latest_physical_states_this_tick,
+      this.z_$update_chord_states(
          input_map,
-         action_state
+         action_state,
+         tracking_state,
+         //
+         consumed_inputs_this_frame,
+         now,
+         tick_start_time
       );
 
-      this.#update_chord_states(input_map, action_state);
+      this.z_$update_ongoing_holds(
+         default_timing_config,
+         input_map,
+         tracking_state,
+         //
+         consumed_inputs_this_frame,
+         now
+      );
+
+      this.z_$update_action_state_from_physical(
+         input_map,
+         action_state,
+         raw_input,
+         //
+         latest_physical_states_this_tick,
+         consumed_inputs_this_frame,
+         //
+         tracking_state.suppressed_keys,
+         tick_start_time
+      );
+
+      this.z_$reset_stale_relative_inputs(
+         input_map,
+         action_state,
+         //
+         latest_physical_states_this_tick,
+         now,
+         tick_start_time
+      );
+
+      this.z_$update_hold_states_from_tracker(
+         action_state,
+         tracking_state,
+         //
+         now,
+         tick_start_time
+      );
+
+      raw_input.events.clear();
    }
 
-   #process_physical_button_event(
+   z_$process_physical_button_timing(
       event: RawInputEvent,
+      //
       default_timing_config: ResourceInputTimingConfig,
-      input_map: ResourceInputMap
+      input_map: ResourceInputMap,
+      tracking_state: ResourceInputTrackingState
    ): void {
       const tracker_key = `${event.physical_input}:${event.device_id}`;
+      const state = tracking_state.physical_input_tracker.emplace(tracker_key);
 
-      let state = this.#physical_input_tracker.get(tracker_key);
+      const tap_mapping = input_map_get_tap_details(input_map, event.physical_input);
+      const hold_mapping = input_map_get_hold_details(input_map, event.physical_input);
+      const double_tap_mapping = input_map_get_double_tap_details(input_map, event.physical_input);
 
-      const tap_mapping = input_map.get_tap_action_details(event.physical_input);
-      const hold_mapping = input_map.get_hold_action_details(event.physical_input);
-      const double_tap_mapping = input_map.get_double_tap_action_details(event.physical_input);
+      const tap_override = tap_mapping?.timing_override?.has_override
+         ? tap_mapping.timing_override
+         : undefined;
 
-      const max_tap_duration = tap_mapping?.timing_override?.max_tap_duration_ms ?? default_timing_config.max_tap_duration_ms;
-      const max_double_tap_interval = double_tap_mapping?.timing_override?.max_double_tap_interval_ms ?? default_timing_config.max_double_tap_interval_ms;
+      const double_tap_override = double_tap_mapping?.timing_override?.has_override
+         ? double_tap_mapping.timing_override
+         : undefined;
+
+      const max_tap_duration = tap_override?.max_tap_duration_ms
+         ?? default_timing_config.max_tap_duration_ms;
+
+      const max_double_tap_interval = double_tap_override?.max_double_tap_interval_ms
+         ?? default_timing_config.max_double_tap_interval_ms;
 
       if (
-         !state
+         !state.currently_pressed
          && event.pressed
       ) {
-         state = {
-            press_start_time: event.timestamp,
-            last_release_time: 0,
-            tap_detected_time: 0,
-            hold_triggered: false,
-            currently_pressed: true,
-         };
-
-         this.#physical_input_tracker.set(tracker_key, state);
-
-         const previous_state = this.#physical_input_tracker.get(tracker_key);
+         state.press_start_time = event.timestamp;
+         state.currently_pressed = true;
+         state.hold_triggered = false;
 
          if (
-            previous_state
-            && (previous_state?.tap_detected_time > 0)
-            && (event.timestamp - previous_state.tap_detected_time) <= max_double_tap_interval
+            state.tap_detected_time > 0
+            && (event.timestamp - state.tap_detected_time) <= max_double_tap_interval
          ) {
             if (double_tap_mapping) {
-               this.#double_taps_this_tick.add(`${double_tap_mapping.action}:${event.device_id}`);
+               tracking_state.double_taps_this_tick.add(`${double_tap_mapping.action}:${event.device_id}`);
             }
 
             state.tap_detected_time = 0;
          }
-      }
-
-      else if (
-         state
+      } else if (
+         state.currently_pressed
          && !event.pressed
-         && state.currently_pressed
       ) {
          const press_duration_ms = event.timestamp - state.press_start_time;
 
          state.last_release_time = event.timestamp;
          state.currently_pressed = false;
 
-         if (!state.hold_triggered && press_duration_ms <= max_tap_duration) {
-            if (tap_mapping) {
-               this.#taps_this_tick.add(`${tap_mapping.action}:${event.device_id}`);
-            }
+         if (
+            !state.hold_triggered
+            && press_duration_ms <= max_tap_duration
+         ) {
+            if (!tracking_state.suppressed_keys.has(tracker_key)) {
+               if (tap_mapping) {
+                  tracking_state.taps_this_tick.add(`${tap_mapping.action}:${event.device_id}`);
+               }
 
-            if (double_tap_mapping) {
-               state.tap_detected_time = event.timestamp;
-            } else {
-               state.tap_detected_time = 0;
+               state.tap_detected_time = (double_tap_mapping) ? event.timestamp : 0;
             }
          } else {
             state.tap_detected_time = 0;
@@ -175,48 +233,35 @@ export class SystemProcessInputEvents extends System {
 
          if (state.hold_triggered) {
             if (hold_mapping) {
-               this.#hold_stops_this_tick.add(`${hold_mapping.action}:${event.device_id}`);
+               tracking_state.hold_stops_this_tick.add(`${hold_mapping.action}:${event.device_id}`);
             }
 
             state.hold_triggered = false;
          }
-
-      }
-
-      else if (
-         state
-         && event.pressed
-         && !state.currently_pressed
-      ) {
-         state.press_start_time = event.timestamp;
-         state.currently_pressed = true;
-         state.hold_triggered = false;
-
-         if (
-            (state.tap_detected_time > 0)
-            && (event.timestamp - state.tap_detected_time) <= max_double_tap_interval
-         ) {
-            if (double_tap_mapping) {
-               this.#double_taps_this_tick.add(`${double_tap_mapping.action}:${event.device_id}`);
-            }
-
-            state.tap_detected_time = 0;
-         }
       }
    }
 
-   #update_ongoing_holds(
-      now: number,
+   z_$update_ongoing_holds(
       default_timing_config: ResourceInputTimingConfig,
-      input_map: ResourceInputMap
+      input_map: ResourceInputMap,
+      tracking_state: ResourceInputTrackingState,
+      //
+      consumed_inputs: Set<string>,
+      now: number
    ): void {
-      for (const [tracker_key, state] of this.#physical_input_tracker.entries()) {
+      for (const [tracker_key, state] of tracking_state.physical_input_tracker.entries()) {
+         if (
+            consumed_inputs.has(tracker_key)
+            || tracking_state.suppressed_keys.has(tracker_key)
+         ) {
+            continue;
+         }
+
          if (
             state.currently_pressed
             && !state.hold_triggered
          ) {
             const current_press_duration_ms = now - state.press_start_time;
-
             const [physical_input_str, device_id_str] = tracker_key.split(':');
 
             if (
@@ -226,20 +271,28 @@ export class SystemProcessInputEvents extends System {
                continue;
             }
 
-            const physical_input = physical_input_str as PhysicalKey;
-            const device_id = Number.parseInt(device_id_str, 10) as DeviceId;
+            const physical_input = Number.parseInt(physical_input_str, 10);
+            const device_id = Number.parseInt(device_id_str, 10);
 
-            if (Number.isNaN(device_id)) {
+            if (
+               Number.isNaN(device_id)
+               || Number.isNaN(physical_input)
+            ) {
                continue;
             }
 
-            const hold_mapping = input_map.get_hold_action_details(physical_input);
+            const hold_mapping = input_map_get_hold_details(input_map, physical_input);
 
             if (hold_mapping) {
-               const min_hold_duration = hold_mapping.timing_override?.min_hold_duration_ms ?? default_timing_config.min_hold_duration_ms;
+               const hold_override = hold_mapping.timing_override.has_override
+                  ? hold_mapping.timing_override
+                  : undefined;
+
+               const min_hold_duration = hold_override?.min_hold_duration_ms
+                  ?? default_timing_config.min_hold_duration_ms;
 
                if (current_press_duration_ms >= min_hold_duration) {
-                  this.#hold_starts_this_tick.add(`${hold_mapping.action}:${device_id}`);
+                  tracking_state.hold_starts_this_tick.add(`${hold_mapping.action}:${device_id}`);
 
                   state.hold_triggered = true;
                }
@@ -248,260 +301,330 @@ export class SystemProcessInputEvents extends System {
       }
    }
 
-   #update_action_state_from_physical(
-      latest_physical_states: Map<string, RawInputEvent>,
-      input_map: ResourceInputMap,
-      action_state: ResourceActionState
+   z_$update_hold_states_from_tracker(
+      action_state: ResourceActionState,
+      tracking_state: ResourceInputTrackingState,
+      //
+      now: number,
+      tick_start_time: number
    ): void {
-      const processed_axes_for_pairs: Set<string> = new Set();
-      const physical_keys_with_events = new Set<string>();
+      const process_set = (
+         set_data: IGuerreroSet<string>,
+         handler: (data: ActionData) => void
+      ) => {
+         for (const entry of set_data) {
+            const [action, device_id_str] = entry.split(':');
+
+            if (
+               !action
+               || !device_id_str
+            ) {
+               continue;
+            }
+
+            const device_id = Number.parseInt(device_id_str, 10);
+            const data = action_state_ensure_entry(action_state, action, device_id);
+
+            handler(data);
+         }
+      };
+
+      process_set(
+         tracking_state.hold_starts_this_tick,
+         (d) => {
+            d.is_holding = true;
+            d.just_started_holding = true;
+            d.timestamp = now;
+
+            if (tick_start_time > 0) {
+               const offset_ms = Math.max(0, now - tick_start_time);
+               const offset_us = (offset_ms * 1000) | 0;
+
+               d.subtick_offsets.push(offset_us);
+            }
+         }
+      );
+
+      process_set(
+         tracking_state.hold_stops_this_tick,
+         (d) => {
+            d.is_holding = false;
+            d.just_stopped_holding = true;
+            d.timestamp = now;
+
+            if (tick_start_time > 0) {
+               const offset_ms = Math.max(0, now - tick_start_time);
+               const offset_us = (offset_ms * 1000) | 0;
+
+               d.subtick_offsets.push(offset_us);
+            }
+         }
+      );
+
+      process_set(
+         tracking_state.taps_this_tick,
+         (d) => {
+            d.just_tapped = true;
+            d.timestamp = now;
+
+            if (tick_start_time > 0) {
+               const offset_ms = Math.max(0, now - tick_start_time);
+               const offset_us = (offset_ms * 1000) | 0;
+
+               d.subtick_offsets.push(offset_us);
+            }
+         }
+      );
+
+      process_set(
+         tracking_state.double_taps_this_tick,
+         (d) => {
+            d.just_double_tapped = true;
+            d.timestamp = now;
+
+            if (tick_start_time > 0) {
+               const offset_ms = Math.max(0, now - tick_start_time);
+               const offset_us = (offset_ms * 1000) | 0;
+
+               d.subtick_offsets.push(offset_us);
+            }
+         }
+      );
+   }
+
+   z_$update_action_state_from_physical(
+      input_map: ResourceInputMap,
+      action_state: ResourceActionState,
+      raw_input: ResourceRawInput,
+      //
+      latest_physical_states: Map<string, RawInputEvent>,
+      consumed_inputs: Set<string>,
+      suppressed_keys: IGuerreroSet<string>,
+      tick_start_time: number
+   ): void {
+      const processed_axes_for_pairs = new Set<PhysicalKey>();
 
       for (const [action, pair_inputs] of input_map.axis_pair_map.entries()) {
-         const relevant_devices_for_pair = new Set<DeviceId>();
+         const relevant_devices = new Set<DeviceId>();
 
-         if (pair_inputs.x) {
+         const inputs_to_check = [
+            pair_inputs.x,
+            pair_inputs.y,
+            //
+            pair_inputs.up,
+            pair_inputs.down,
+            pair_inputs.left,
+            pair_inputs.right
+         ].filter(k => k != null) as PhysicalKey[];
+
+         for (const input of inputs_to_check) {
             for (const [key, ev] of latest_physical_states.entries()) {
-               if (key.startsWith(pair_inputs.x + ':')) {
-                  relevant_devices_for_pair.add(ev.device_id);
-                  physical_keys_with_events.add(key);
+               if (key.startsWith(input + ':')) {
+                  relevant_devices.add(ev.device_id);
                }
             }
 
-            processed_axes_for_pairs.add(pair_inputs.x);
+            processed_axes_for_pairs.add(input);
          }
 
-         if (pair_inputs.y) {
-            for (const [key, ev] of latest_physical_states.entries()) {
-               if (key.startsWith(pair_inputs.y + ':')) {
-                  relevant_devices_for_pair.add(ev.device_id);
-                  physical_keys_with_events.add(key);
-               }
-            }
+         const existing_state = action_state.state.get(action);
 
-            processed_axes_for_pairs.add(pair_inputs.y);
+         if (existing_state) {
+            for (const did of existing_state.keys()) relevant_devices.add(did);
          }
 
-         const existing_device_map = action_state.state.get(action);
-
-         if (existing_device_map) {
-            for (const device_id of existing_device_map.keys()) {
-               relevant_devices_for_pair.add(device_id);
-            }
-         }
-
-         for (const device_id of relevant_devices_for_pair) {
+         for (const device_id of relevant_devices) {
             if (Number.isNaN(device_id)) {
                continue;
             }
 
-            const x_key = pair_inputs.x ? `${pair_inputs.x}:${device_id}` : undefined;
-            const y_key = pair_inputs.y ? `${pair_inputs.y}:${device_id}` : undefined;
+            let x_val = 0;
+            let y_val = 0;
+            let timestamp = 0;
 
-            const x_state = x_key ? latest_physical_states.get(x_key) : undefined;
-            const y_state = y_key ? latest_physical_states.get(y_key) : undefined;
+            if (pair_inputs.x != null) {
+               const ev = latest_physical_states.get(`${pair_inputs.x}:${device_id}`);
 
-            const x_val = x_state?.value ?? 0;
-            const y_val = y_state?.value ?? 0;
+               if (
+                  ev
+                  && !consumed_inputs.has(`${pair_inputs.x}:${device_id}`)
+               ) {
+                  x_val = ev.value;
 
-            const timestamp = Math.max(x_state?.timestamp ?? 0, y_state?.timestamp ?? 0, action_state.get_action_data(action, device_id)?.timestamp ?? 0);
+                  timestamp = Math.max(timestamp, ev.timestamp);
+               }
+            }
 
-            action_state.update_axis_pair(action, device_id, x_val, y_val, timestamp);
+            if (pair_inputs.y != null) {
+               const ev = latest_physical_states.get(`${pair_inputs.y}:${device_id}`);
+
+               if (
+                  ev
+                  && !consumed_inputs.has(`${pair_inputs.y}:${device_id}`)
+               ) {
+                  y_val = ev.value;
+
+                  timestamp = Math.max(timestamp, ev.timestamp);
+               }
+            }
+
+            if (
+               pair_inputs.right != null
+               && raw_input.active_physical_keys.get(pair_inputs.right)
+               && !consumed_inputs.has(`${pair_inputs.right}:${device_id}`)
+            ) {
+               x_val += 1.0;
+            }
+
+            if (
+               pair_inputs.left != null
+               && raw_input.active_physical_keys.get(pair_inputs.left)
+               && !consumed_inputs.has(`${pair_inputs.left}:${device_id}`)
+            ) {
+               x_val -= 1.0;
+            }
+
+            if (
+               pair_inputs.up != null
+               && raw_input.active_physical_keys.get(pair_inputs.up)
+               && !consumed_inputs.has(`${pair_inputs.up}:${device_id}`)
+            ) {
+               y_val += 1.0;
+            }
+
+            if (
+               pair_inputs.down != null
+               && raw_input.active_physical_keys.get(pair_inputs.down)
+               && !consumed_inputs.has(`${pair_inputs.down}:${device_id}`)
+            ) {
+               y_val -= 1.0;
+            }
+
+            x_val = Math.max(-1, Math.min(1, x_val));
+            y_val = Math.max(-1, Math.min(1, y_val));
+
+            if (timestamp === 0) {
+               timestamp = performance.now();
+            }
+
+            action_state_update_axis_pair(
+               action_state,
+               //
+               action,
+               device_id,
+               x_val,
+               y_val,
+               timestamp
+            );
          }
       }
 
-      for (const [physical_key_full, event] of latest_physical_states.entries()) {
-         physical_keys_with_events.add(physical_key_full);
-
+      for (const [, event] of latest_physical_states.entries()) {
          const physical_input = event.physical_input;
          const device_id = event.device_id;
+
+         const tracker_key = `${physical_input}:${device_id}`;
 
          if (processed_axes_for_pairs.has(physical_input)) {
             continue;
          }
 
-         const button_action = input_map.get_button_action(physical_input);
-
-         if (button_action != null) {
-            action_state.update_action_state(button_action, device_id, event.pressed, event.value, event.timestamp);
+         if (consumed_inputs.has(tracker_key)) {
+            continue;
          }
 
-         const axis_action = input_map.get_axis_action(physical_input);
-         const is_part_of_any_pair_def = Array.from(input_map.axis_pair_map.values()).some(p => p.x === physical_input || p.y === physical_input);
+         if (suppressed_keys.has(tracker_key)) {
+            continue;
+         }
+
+         const button_action = input_map_get_button_action(input_map, physical_input);
+
+         if (button_action != null) {
+            action_state_update(
+               action_state,
+               //
+               button_action,
+               device_id,
+               //
+               event.pressed,
+               event.value,
+               event.timestamp,
+               tick_start_time
+            );
+         }
+
+         const axis_action = input_map_get_axis_action(input_map, physical_input);
+
+         const is_part_of_any_pair_def = Array.from(input_map.axis_pair_map.values())
+            .some((p) => p.x === physical_input
+               || p.y === physical_input
+               || p.up === physical_input
+               || p.down === physical_input
+               || p.left === physical_input
+               || p.right === physical_input
+            );
 
          if (
             axis_action != null
             && !input_map.axis_pair_map.has(axis_action)
             && !is_part_of_any_pair_def
          ) {
-            action_state.update_action_state(axis_action, device_id, event.pressed, event.value, event.timestamp);
+            action_state_update(
+               action_state,
+               //
+               axis_action,
+               device_id,
+               //
+               event.pressed,
+               event.value,
+               event.timestamp,
+               tick_start_time
+            );
          }
-      }
-
-      const now = performance.now();
-
-      for (const [action, device_map] of action_state.state.entries()) {
-         const is_axis_pair_action = input_map.axis_pair_map.has(action);
-
-         if (is_axis_pair_action) {
-            continue;
-         }
-
-         const physical_keys_for_action: PhysicalKey[] = [];
-
-         for (const [pk, act] of input_map.single_action_map.entries()) {
-            if (act === action) {
-               physical_keys_for_action.push(pk);
-            }
-         }
-
-         for (const [pk, ac] of input_map.axis_action_map.entries()) {
-            let is_part_of_any_pair_def = false;
-
-            for (const pair_def of input_map.axis_pair_map.values()) {
-               if (
-                  pair_def.x === pk
-                  || pair_def.y === pk
-               ) {
-                  is_part_of_any_pair_def = true;
-
-                  break;
-               }
-            }
-
-            if (
-               ac === action
-               && !input_map.axis_pair_map.has(action)
-               && !is_part_of_any_pair_def
-            ) {
-               physical_keys_for_action.push(pk);
-            }
-         }
-
-         for (const [device_id, data] of device_map.entries()) {
-            let had_event_this_tick = false;
-
-            for (const pk of physical_keys_for_action) {
-               if (physical_keys_with_events.has(`${pk}:${device_id}`)) {
-                  had_event_this_tick = true;
-
-                  break;
-               }
-            }
-
-            if (!had_event_this_tick) {
-               if (data.value !== 0) {
-               }
-
-               if (data.is_holding) {
-                  data.is_holding = false;
-                  data.just_stopped_holding = true;
-               }
-            }
-         }
-      }
-
-      for (const tap_key of this.#taps_this_tick) {
-         const [action_str, device_id_str] = tap_key.split(':');
-
-         if (
-            !action_str
-            || !device_id_str
-         ) {
-            continue;
-         }
-
-         const action = action_str;
-         const device_id = Number.parseInt(device_id_str, 10);
-
-         if (Number.isNaN(device_id)) {
-            continue;
-         }
-
-         const data = action_state.ensure_action_device_entry(action, device_id);
-
-         data.just_tapped = true;
-         data.timestamp = Math.max(data.timestamp, now);
-      }
-
-      for (const dt_key of this.#double_taps_this_tick) {
-         const [action_str, device_id_str] = dt_key.split(':');
-
-         if (
-            !action_str
-            || !device_id_str
-         ) {
-            continue;
-         }
-
-         const action = action_str;
-         const device_id = Number.parseInt(device_id_str, 10);
-
-         if (Number.isNaN(device_id)) {
-            continue;
-         }
-
-         const data = action_state.ensure_action_device_entry(action, device_id);
-
-         data.just_double_tapped = true;
-         data.timestamp = Math.max(data.timestamp, now);
-      }
-
-      for (const hs_key of this.#hold_starts_this_tick) {
-         const [action_str, device_id_str] = hs_key.split(':');
-
-         if (
-            !action_str
-            || !device_id_str
-         ) {
-            continue;
-         }
-
-         const action = action_str;
-         const device_id = Number.parseInt(device_id_str, 10);
-
-         if (Number.isNaN(device_id)) {
-            continue;
-         }
-
-         const data = action_state.ensure_action_device_entry(action, device_id);
-
-         data.is_holding = true;
-         data.just_started_holding = true;
-         data.timestamp = Math.max(data.timestamp, now);
-      }
-
-      for (const he_key of this.#hold_stops_this_tick) {
-         const [action_str, device_id_str] = he_key.split(':');
-
-         if (
-            !action_str
-            || !device_id_str
-         ) {
-            continue;
-         }
-
-         const action = action_str;
-         const device_id = Number.parseInt(device_id_str, 10);
-
-         if (Number.isNaN(device_id)) {
-            continue;
-         }
-
-         const data = action_state.ensure_action_device_entry(action, device_id);
-
-         data.is_holding = false;
-         data.just_stopped_holding = true;
-         data.timestamp = Math.max(data.timestamp, now);
       }
    }
 
-   #update_chord_states(
+   z_$reset_stale_relative_inputs(
       input_map: ResourceInputMap,
-      action_state: ResourceActionState
+      action_state: ResourceActionState,
+      //
+      latest_physical_states: Map<string, RawInputEvent>,
+      now: number,
+      tick_start_time: number
+   ): void {
+      for (const [physical_input, action] of input_map.axis_action_map.entries()) {
+         if (RELATIVE_PHYSICAL_KEYS.includes(physical_input as (typeof RELATIVE_PHYSICAL_KEYS)[number])) {
+            const key = `${physical_input}:${DEVICE_ID_MOUSE}`;
+
+            if (!latest_physical_states.has(key)) {
+               action_state_update(
+                  action_state,
+                  //
+                  action,
+                  //
+                  DEVICE_ID_MOUSE,
+                  false,
+                  0,
+                  now,
+                  tick_start_time
+               );
+            }
+         }
+      }
+   }
+
+   z_$update_chord_states(
+      input_map: ResourceInputMap,
+      action_state: ResourceActionState,
+      tracking_state: ResourceInputTrackingState,
+      //
+      consumed_inputs_out: Set<string>,
+      now: number,
+      tick_start_time: number
    ): void {
       const active_physical_keys_per_device = new Map<DeviceId, Set<PhysicalKey>>();
 
-      for (const [tracker_key, state] of this.#physical_input_tracker.entries()) {
+      for (const [tracker_key, state] of tracking_state.physical_input_tracker.entries()) {
          if (state.currently_pressed) {
             const [physical_input_str, device_id_str] = tracker_key.split(':');
 
@@ -512,10 +635,13 @@ export class SystemProcessInputEvents extends System {
                continue;
             }
 
-            const physical_input = physical_input_str as PhysicalKey;
+            const physical_input = Number.parseInt(physical_input_str, 10);
             const device_id = Number.parseInt(device_id_str, 10);
 
-            if (Number.isNaN(device_id)) {
+            if (
+               Number.isNaN(device_id)
+               || Number.isNaN(physical_input)
+            ) {
                continue;
             }
 
@@ -527,99 +653,98 @@ export class SystemProcessInputEvents extends System {
          }
       }
 
-      for (const chord_key of input_map.get_all_chord_keys()) {
-         const chord_action = input_map.get_action_for_chord_key(chord_key);
+      const all_chords = Array.from(input_map_get_all_chord_keys(input_map))
+         .map(chord_key => ({
+            key: chord_key,
+            length: chord_key.split('+').length
+         }))
+         .sort((a, b) => b.length - a.length);
 
-         if (chord_action == null) {
+      for (const { key: chord_key } of all_chords) {
+         const chord_action = input_map_get_chord_action_by_key(input_map, chord_key);
+
+         if (!chord_action) {
             continue;
          }
 
-         const required_keys = chord_key.split('+') as PhysicalKey[];
-         const relevant_devices = new Set<DeviceId>();
+         const required_keys_str = chord_key.split('+');
+         const required_keys = required_keys_str.map((k) => Number.parseInt(k, 10));
 
-         for (const key of required_keys) {
-            for (const [tk] of this.#physical_input_tracker.entries()) {
-               if (tk.startsWith(key + ':')) {
-                  const device_id_str = tk.split(':')[1];
+         const devices_to_check = new Set<DeviceId>(active_physical_keys_per_device.keys());
 
-                  if (device_id_str) {
-                     const device_id = Number.parseInt(device_id_str, 10);
+         for (const device_id of devices_to_check) {
+            const pressed_keys = active_physical_keys_per_device.get(device_id)!;
 
-                     if (!Number.isNaN(device_id)) {
-                        relevant_devices.add(device_id);
-                     }
-                  }
-               }
-            }
-         }
-
-         const existing_device_map = action_state.state.get(chord_action);
-
-         if (existing_device_map) {
-            for (const device_id of existing_device_map.keys()) {
-               relevant_devices.add(device_id);
-            }
-         }
-
-         for (const device_id of relevant_devices) {
-            if (Number.isNaN(device_id)) {
-               continue;
-            }
-
-            const pressed_keys_for_device = active_physical_keys_per_device.get(device_id) ?? new Set();
-            const chord_fully_active = required_keys.every(key => pressed_keys_for_device.has(key));
-
-            const current_data = action_state.ensure_action_device_entry(chord_action, device_id);
-            const was_pressed = current_data.pressed;
-
+            let is_fully_active = true;
             let latest_event_time = 0;
 
-            for (const key of required_keys) {
-               const tracker_key = `${key}:${device_id}`;
-               const phys_state = this.#physical_input_tracker.get(tracker_key);
+            for (const req_key of required_keys) {
+               const tracker_key = `${req_key}:${device_id}`;
+
+               if (!pressed_keys.has(req_key)) {
+                  is_fully_active = false;
+
+                  break;
+               }
+
+               if (consumed_inputs_out.has(tracker_key)) {
+                  is_fully_active = false;
+
+                  break;
+               }
+
+               const phys_state = tracking_state.physical_input_tracker.get(tracker_key);
 
                if (phys_state) {
-                  const relevant_time = phys_state.currently_pressed ? phys_state.press_start_time : phys_state.last_release_time;
-
-                  latest_event_time = Math.max(latest_event_time, relevant_time);
+                  latest_event_time = Math.max(latest_event_time, phys_state.press_start_time);
                }
             }
 
             if (latest_event_time === 0) {
-               latest_event_time = performance.now();
+               latest_event_time = now;
             }
 
-            if (chord_fully_active) {
-               if (
-                  !was_pressed
-                  || (latest_event_time > current_data.timestamp)
-               ) {
-                  action_state.update_action_state(chord_action, device_id, true, 1.0, latest_event_time);
-               }
+            const current_data = action_state_ensure_entry(
+               action_state,
+               //
+               chord_action,
+               device_id
+            );
 
-               for (const key of required_keys) {
-                  const single_action = input_map.get_button_action(key);
+            const was_pressed = current_data.pressed;
 
-                  if (
-                     single_action
-                     && single_action !== chord_action
-                  ) {
-                     const single_data = action_state.state.get(single_action)?.get(device_id);
+            if (is_fully_active) {
+               action_state_update(
+                  action_state,
+                  //
+                  chord_action,
+                  //
+                  device_id,
+                  true,
+                  1.0,
+                  latest_event_time,
+                  tick_start_time
+               );
 
-                     if (single_data?.pressed) {
-                        action_state.update_action_state(single_action, device_id, false, 0.0, latest_event_time);
+               for (const req_key of required_keys) {
+                  const tracker_key = `${req_key}:${device_id}`;
 
-                        const suppressed_data = action_state.ensure_action_device_entry(single_action, device_id);
-
-                        if (suppressed_data.just_released) {
-                           suppressed_data.just_released = false;
-                        }
-                     }
-                  }
+                  consumed_inputs_out.add(tracker_key);
+                  tracking_state.suppressed_keys.add(tracker_key);
                }
             } else {
                if (was_pressed) {
-                  action_state.update_action_state(chord_action, device_id, false, 0.0, latest_event_time);
+                  action_state_update(
+                     action_state,
+                     //
+                     chord_action,
+                     //
+                     device_id,
+                     false,
+                     0.0,
+                     now,
+                     tick_start_time
+                  );
                }
             }
          }

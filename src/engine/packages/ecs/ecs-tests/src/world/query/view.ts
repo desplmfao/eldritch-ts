@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,33 +8,141 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/ecs/ecs-tests/src/world/query/view.ts
  */
 
-import { describe, it, expect, beforeEach } from 'bun:test';
+import { describe, it, expect, before_each, after_each } from '@eldritch-engine/test/index';
 
 import { World } from '@eldritch-engine/ecs-core/world';
 
-import type { IWorldStorageBackend } from '@eldritch-engine/ecs-core/types/world_storage_backend';
-import type { EntityId } from '@eldritch-engine/ecs-core/types/entity';
-import { Component, type ComponentConstructor } from '@eldritch-engine/ecs-core/types/component';
+import { Reflectable } from '@eldritch-engine/guerrero-core/reflect/decorators';
+import type { bool, str, t, u32 } from '@eldritch-engine/type-utils/guerrero/markers';
 
-class CompA extends Component { }
-class CompB extends Component { }
-class CompC extends Component { }
+import type { IWorldStorageBackend, IViewOptions } from '@eldritch-engine/ecs-core/types/world_storage_backend';
+
+import type { Query, With, Without, Option, Or } from '@eldritch-engine/ecs-core/types/markers';
+import { Component, type ComponentConstructor } from '@eldritch-engine/ecs-core/types/component';
+import type { EntityId } from '@eldritch-engine/ecs-core/types/entity';
+import { System } from '@eldritch-engine/ecs-core/types/system';
+import { Plugin } from '@eldritch-engine/ecs-core/types/plugin';
+import { Schedule } from '@eldritch-engine/ecs-core/types/schedule';
+
+import { DefaultPlugins, register_in_all_logic_schedules } from '@eldritch-engine/ecs-core/ecs/default_plugins';
+
+@Reflectable()
+export class CompA extends Component {
+   value: t<str> = 'A';
+}
+
+@Reflectable()
+export class CompB extends Component {
+   count: t<u32> = 0;
+}
+
+@Reflectable()
+export class CompC extends Component {
+   active: t<bool> = true;
+}
+
+@Reflectable()
+export class CompD extends Component {
+}
+
+export class StressQuerySystem extends System {
+   results_count = 0;
+
+   async update(
+      query: Query<[CompA, Option<CompB>], [With<[CompC, Or<CompD, CompB>]>, Without<[Or<CompA, CompC>, Option<CompD>]>]>
+   ) {
+      let count = 0;
+
+      for (const [, [a, b]] of query) {
+         count++;
+      }
+
+      this.results_count = count;
+   }
+}
+
+export class OptionFilterSystem extends System {
+   query_with_option_in_tuple_results: number = 0;
+   query_with_option_wrapped_filter_results: number = 0;
+   query_without_option_results: number = 0;
+
+   update_with_option_in_tuple(
+      query: Query<CompA, [With<[CompB, Option<CompC>]>]>
+   ) {
+      let count = 0;
+
+      for (const _ of query) {
+         count++;
+      }
+
+      this.query_with_option_in_tuple_results = count;
+   }
+
+   update_with_option_wrapped_filter(
+      query: Query<[CompA], [Option<With<CompB>>]>
+   ) {
+      let count = 0;
+
+      for (const _ of query) {
+         count++;
+      }
+
+      this.query_with_option_wrapped_filter_results = count;
+   }
+
+   update_without_option(
+      query: Query<CompA, [Without<Option<CompB>>]>
+   ) {
+      let count = 0;
+
+      for (const _ of query) {
+         count++;
+      }
+
+      this.query_without_option_results = count;
+   }
+
+   async update(
+      q1: Query<CompA, [With<[CompB, Option<CompC>]>]>,
+      q2: Query<CompA, [Option<With<CompB>>]>,
+      q3: Query<CompA, [Without<Option<CompB>>]>
+   ) {
+      this.update_with_option_in_tuple(q1);
+      this.update_with_option_wrapped_filter(q2);
+      this.update_without_option(q3);
+   }
+}
+
+export class TestQueryPlugin extends Plugin {
+   stress_system = new StressQuerySystem();
+   option_system = new OptionFilterSystem();
+
+   async build() {
+      await register_in_all_logic_schedules(this.scheduler, [
+         this.stress_system,
+         this.option_system
+      ]);
+
+      return true;
+   }
+}
 
 export async function make_test(
    storage_backend: IWorldStorageBackend
 ) {
-   describe('view queries', () => {
+   describe('view queries and granular filtering', () => {
       let world: World;
+      let plugin: TestQueryPlugin;
 
+      let e_a: EntityId;
       let e_ab: EntityId;
       let e_ac: EntityId;
       let e_b: EntityId;
+      let e_c: EntityId;
       let e_abc: EntityId;
+      let e_abcd: EntityId;
 
-      let comp_a_on_ab: CompA;
-      let comp_b_on_ab: CompB;
-
-      beforeEach(async () => {
+      before_each(async () => {
          world = new World({
             storage_backend,
             logger_options: {
@@ -42,17 +150,26 @@ export async function make_test(
             }
          });
 
-         const comp_a_initializer = { value: 'from e_ab' };
-         const comp_b_initializer = { count: 123 };
+         plugin = new TestQueryPlugin();
+
+         await world.add_plugins([
+            new DefaultPlugins(),
+            //
+            plugin
+         ]);
+
+         await world.initialize();
+
+         e_a = await world.entity_spawn_direct({
+            components: [[CompA, {}]]
+         });
 
          e_ab = await world.entity_spawn_direct({
             components: [
-               [CompA, comp_a_initializer],
-               [CompB, comp_b_initializer]
+               [CompA, { value: 'from e_ab' }],
+               [CompB, { count: 123 }]
             ]
          });
-
-         [comp_a_on_ab, comp_b_on_ab] = world.component_get_multiple(e_ab, [CompA, CompB]) as [CompA, CompB];
 
          e_ac = await world.entity_spawn_direct({
             components: [
@@ -62,9 +179,11 @@ export async function make_test(
          });
 
          e_b = await world.entity_spawn_direct({
-            components: [
-               [CompB, {}]
-            ]
+            components: [[CompB, {}]]
+         });
+
+         e_c = await world.entity_spawn_direct({
+            components: [[CompC, {}]]
          });
 
          e_abc = await world.entity_spawn_direct({
@@ -74,94 +193,74 @@ export async function make_test(
                [CompC, {}]
             ]
          });
+
+         e_abcd = await world.entity_spawn_direct({
+            components: [
+               [CompA, {}],
+               [CompB, {}],
+               [CompC, {}],
+               [CompD, {}]
+            ]
+         });
+      });
+
+      after_each(async () => {
+         await world.cleanup();
       });
 
       async function collect_view(
          components: ComponentConstructor[],
-         options?: {
-            with?: string[],
-            without?: string[]
-         }
+         options?: IViewOptions
       ) {
          const results = [];
-         const component_names = components.map(c => c.name);
+         const component_names = components.map(c => c);
          const view_iterator = world.component_view(component_names, options);
 
          for await (const result of view_iterator) {
-            results.push(result);
+            results.push([...result]);
          }
 
-         return results.sort((a, b) => a[0] - b[0]);
+         return results.sort((a, b) => (a[0] as number) - (b[0] as number));
       }
 
-      it('should find entities with a single component', async () => {
-         const results = await collect_view([CompA]);
-         expect(results.length).toBe(3);
-
-         const ids = results.map(r => r[0]);
-         expect(ids).toEqual([e_ab, e_ac, e_abc].sort());
-      });
-
-      it('should find entities with multiple components', async () => {
-         const results = await collect_view([CompA, CompB]);
-         expect(results.length).toBe(2);
-
-         const ids = results.map(r => r[0]);
-         expect(ids).toEqual([e_ab, e_abc].sort());
-      });
-
-      it('should return component instances in the correct order', async () => {
-         const results = await collect_view([CompA, CompB]);
-         const e_ab_result = results.find(r => r[0] === e_ab);
-         expect(e_ab_result).toBeDefined();
-
-         const [id, components] = e_ab_result!;
-         expect(id).toBe(e_ab);
-         expect(components.length).toBe(2);
-         expect(components[0]).toBeInstanceOf(CompA);
-         expect(components[1]).toBeInstanceOf(CompB);
-         expect(components[0]).toBe(comp_a_on_ab);
-         expect(components[1]).toBe(comp_b_on_ab);
-      });
-
-      it('should find entities with a `with` filter', async () => {
-         const results = await collect_view([CompA], { with: [CompC.name] });
-         expect(results.length).toBe(2);
-
-         const ids = results.map(r => r[0]);
-         expect(ids).toEqual([e_ac, e_abc].sort());
-      });
-
-      it('should find entities with a `without` filter', async () => {
-         const results = await collect_view([CompA], { without: [CompB.name] });
-
-         expect(results.length).toBe(1);
-         expect(results[0]![0]).toBe(e_ac);
-      });
-
-      it('should find entities with both `with` and `without` filters', async () => {
-         const results = await collect_view([CompA], {
-            with: [CompB.name],
-            without: [CompC.name]
+      describe('basic filtering', () => {
+         it('should find entities with a single component', async () => {
+            const results = await collect_view([CompA]);
+            expect(results.map(r => r[0])).to_equal([e_a, e_ab, e_ac, e_abc, e_abcd].sort((a, b) => a - b));
          });
 
-         expect(results.length).toBe(1);
-         expect(results[0]![0]).toBe(e_ab);
+         it('should filter using `with`', async () => {
+            const results = await collect_view([CompA], { with: [CompC] });
+            expect(results.map(r => r[0])).to_equal([e_ac, e_abc, e_abcd].sort((a, b) => a - b));
+         });
+
+         it('should filter using `without`', async () => {
+            const results = await collect_view([CompA], { without: [CompB] });
+            expect(results.map(r => r[0])).to_equal([e_a, e_ac].sort((a, b) => a - b));
+         });
       });
 
-      it('should return an empty iterator when no entities match', async () => {
-         class CompD extends Component { }
-
-         const results = await collect_view([CompD]);
-         expect(results.length).toBe(0);
+      describe('or filtering', () => {
+         it('should match archetypes containing at least one from an or group', async () => {
+            const results = await collect_view([CompA], { with_or: [[CompB, CompC]] });
+            expect(results.map(r => r[0])).to_equal([e_ab, e_ac, e_abc, e_abcd].sort((a, b) => a - b));
+         });
       });
 
-      it('should not include deleted entities in the results', async () => {
-         await world.entity_delete_direct(e_ab);
+      describe('marker tests (option, or)', () => {
+         it('should treat option inside with/without as a nop', async () => {
+            await world.update(Schedule.FixedUpdate);
 
-         const results = await collect_view([CompA, CompB]);
-         expect(results.length).toBe(1);
-         expect(results[0]![0]).toBe(e_abc);
+            expect(plugin.option_system.query_with_option_in_tuple_results).to_be(3);
+            expect(plugin.option_system.query_with_option_wrapped_filter_results).to_be(5);
+            expect(plugin.option_system.query_without_option_results).to_be(5);
+         });
+
+         it('should handle complex intersections', async () => {
+            await world.update(Schedule.FixedUpdate);
+
+            expect(plugin.stress_system.results_count).to_be(0);
+         });
       });
    });
 }

@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -11,7 +11,7 @@
 import { deep_equal } from '@self/std/object';
 
 export class DeepSet<T> {
-   #values: T[] = [];
+   z_$values: T[] = [];
 
    constructor(values?: Iterable<T> | null) {
       if (values) {
@@ -22,19 +22,19 @@ export class DeepSet<T> {
    }
 
    get size(): number {
-      return this.#values.length;
+      return this.z_$values.length;
    }
 
    add(value: T): this {
       if (!this.has(value)) {
-         this.#values.push(value);
+         this.z_$values.push(value);
       }
 
       return this;
    }
 
    has(value: T): boolean {
-      for (const existing_value of this.#values) {
+      for (const existing_value of this.z_$values) {
          if (deep_equal(existing_value, value)) {
             return true;
          }
@@ -44,9 +44,9 @@ export class DeepSet<T> {
    }
 
    delete(value: T): boolean {
-      for (let i = 0; i < this.#values.length; i++) {
-         if (deep_equal(this.#values[i], value)) {
-            this.#values.splice(i, 1);
+      for (let i = 0; i < this.z_$values.length; i++) {
+         if (deep_equal(this.z_$values[i], value)) {
+            this.z_$values.splice(i, 1);
 
             return true;
          }
@@ -56,11 +56,11 @@ export class DeepSet<T> {
    }
 
    clear(): void {
-      this.#values = [];
+      this.z_$values = [];
    }
 
    *entries(): IterableIterator<[T, T]> {
-      for (const value of this.#values) {
+      for (const value of this.z_$values) {
          yield [value, value];
       }
    }
@@ -70,7 +70,7 @@ export class DeepSet<T> {
    }
 
    *values(): IterableIterator<T> {
-      for (const value of this.#values) {
+      for (const value of this.z_$values) {
          yield value;
       }
    }

@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -7,6 +7,8 @@
  *
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/shared/packages/builder/builder-core-ifdef/src/processor.ts
  */
+
+import { ENV } from '@eldritch-engine/utils/env';
 
 import {
    DirectiveError,
@@ -23,6 +25,7 @@ import {
 } from '@self/types';
 
 import { PLUGIN_NAME } from '@self/constants';
+import { resolve_variable_for_package } from '@self/rules';
 
 export class IfdefProcessor {
    readonly settings: PluginLogicSettings;
@@ -358,7 +361,7 @@ export class IfdefProcessor {
          }
 
          case Token.Pragma: {
-            // no-op
+            // nop for now
             break;
          }
 
@@ -451,7 +454,8 @@ export class IfdefProcessor {
       const {
          verbose = false,
          strict = false,
-         expression_helpers = {}
+         expression_helpers = {},
+         ifdef_rules = []
       } = this.settings;
 
       if (!expression) {
@@ -488,6 +492,10 @@ export class IfdefProcessor {
             return variables[var_name];
          }
 
+         if (Object.prototype.hasOwnProperty.call(ENV, var_name)) {
+            return ENV[var_name as keyof typeof ENV];
+         }
+
          if (Object.prototype.hasOwnProperty.call(process.env, var_name)) {
             return process.env[var_name];
          }
@@ -495,12 +503,22 @@ export class IfdefProcessor {
          return default_value;
       };
 
+      const helper_get_pkg_var = (
+         pkg: string,
+         key: string
+      ) => {
+         return resolve_variable_for_package(pkg, key, variables, ifdef_rules);
+      };
+
       const built_in_helpers: Readonly<Record<string, Function>> = Object.freeze({
          defined: helper_defined,
          env: helper_env,
+         __get_pkg_var: helper_get_pkg_var
       });
 
-      const context: Record<string, unknown> = { ...variables };
+      const context: Record<string, unknown> = {
+         ...variables
+      };
 
       for (const name in expression_helpers) {
          if (Object.prototype.hasOwnProperty.call(expression_helpers, name)) {
@@ -524,16 +542,22 @@ export class IfdefProcessor {
 
       Object.assign(context, built_in_helpers);
 
+      const granular_syntax_regex = /(?<!['"\\/])(@?[a-z0-9\-_./]+):([a-zA-Z_$][a-zA-Z0-9_$]*)/gi;
+
+      const processed_expression = expression.replace(granular_syntax_regex, (_, pkg, key) => {
+         return `__get_pkg_var('${pkg}', '${key}')`;
+      });
+
       const arg_names: string[] = [...Object.keys(context), '__FILE__', '__LINE__'];
       const arg_values: unknown[] = [...Object.values(context), this.file_path, line_num];
-      const function_body: string = `${strict ? '"use strict"; ' : ''}return Boolean(${expression});`;
+      const function_body: string = `${strict ? '"use strict"; ' : ''}return Boolean(${processed_expression});`;
 
       try {
          const func: Function = new Function(...arg_names, function_body);
          const result = func(...arg_values);
 
          if (verbose) {
-            console.debug(`[${PLUGIN_NAME}] expression "${expression}" at ${this.file_path}:${line_num} evaluated to ${!!result} (strict mode: ${strict})`);
+            console.debug(`[${PLUGIN_NAME}] expression "${expression}" (transformed to "${processed_expression}") at ${this.file_path}:${line_num} evaluated to ${!!result} (strict mode: ${strict})`);
          }
 
          return !!result;

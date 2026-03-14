@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,18 +8,21 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core/tests/runtime/allocator/allocator_safety.test.ts
  */
 
-import { describe, it, expect, beforeEach } from 'bun:test';
+import { describe, it, expect, before_each } from '@eldritch-engine/test/index';
+
+import type { IAllocator } from '@eldritch-engine/type-utils/guerrero/index';
 
 import { TlsfAllocator } from '@self/runtime/allocator/allocator';
-import { GLOBAL_NULL_POINTER, POINTER_SIZE } from '@self/runtime/allocator/constants';
+import { NULLPTR, POINTER_SIZE } from '@self/runtime/allocator/constants';
 
-/// #if SAFETY
-describe('TlsfAllocator safety features', () => {
-   const POOL_SIZE = 1024;
-   let allocator: TlsfAllocator;
+/// #if IS_SAFETY_ENABLED
+describe('TlsfAllocator - safety', () => {
+   const POOL_SIZE = 16384;
+
+   let allocator: IAllocator;
    let buffer: ArrayBuffer;
 
-   beforeEach(() => {
+   before_each(() => {
       buffer = new ArrayBuffer(POOL_SIZE);
       allocator = new TlsfAllocator(buffer);
    });
@@ -28,30 +31,30 @@ describe('TlsfAllocator safety features', () => {
       const alloc_size = 32;
       const ptr = allocator.allocate(alloc_size);
 
-      expect(ptr).not.toBe(GLOBAL_NULL_POINTER);
+      expect(ptr).not.to_be(NULLPTR, 'allocation should succeed');
       const payload_size = allocator.get_allocation_size(ptr);
-      expect(payload_size).toBeGreaterThanOrEqual(alloc_size);
+      expect(payload_size).to_be_greater_than_or_equal(alloc_size, 'actual payload size vs requested');
 
       const view_before_free = new Uint8Array(buffer, ptr, payload_size);
       view_before_free.fill(0xFF);
 
       for (let i = 0; i < payload_size; i++) {
-         expect(view_before_free[i]).toBe(255);
+         expect(view_before_free[i]).to_be(255, 'buffer filled with 0xFF');
       }
 
       const was_freed = allocator.free(ptr);
-      expect(was_freed).toBe(true);
+      expect(was_freed).to_be(true, 'free should return true');
 
       const view_after_free = new Uint8Array(buffer, ptr, payload_size);
 
       const FREE_LIST_POINTERS_SIZE = POINTER_SIZE + POINTER_SIZE;
 
       for (let i = 0; i < FREE_LIST_POINTERS_SIZE; i++) {
-         expect(view_after_free[i]).toBe(255);
+         expect(view_after_free[i]).to_be(255, `bytes ${i}: free list pointers should not be stomped (they are part of the free block overhead)`);
       }
 
       for (let i = FREE_LIST_POINTERS_SIZE; i < payload_size; i++) {
-         expect(view_after_free[i]).toBe(204);
+         expect(view_after_free[i]).to_be(204, `bytes ${i}: should be stomped with 0xCC (204)`);
       }
    });
 
@@ -60,35 +63,35 @@ describe('TlsfAllocator safety features', () => {
          const ptr = allocator.allocate(32);
          const size = allocator.get_allocation_size(ptr);
 
-         expect(allocator.is_valid_memory_range(ptr, size)).toBe(true);
+         expect(allocator.is_valid_memory_range(ptr, size)).to_be(true, 'exact range check');
       });
 
       it('should return true for a valid allocation and smaller size', () => {
          const ptr = allocator.allocate(32);
          const size = allocator.get_allocation_size(ptr);
 
-         expect(allocator.is_valid_memory_range(ptr, size - 1)).toBe(true);
-         expect(allocator.is_valid_memory_range(ptr, 1)).toBe(true);
+         expect(allocator.is_valid_memory_range(ptr, size - 1)).to_be(true, 'smaller range check');
+         expect(allocator.is_valid_memory_range(ptr, 1)).to_be(true, 'single byte check');
       });
 
       it('should return true for a valid allocation of zero size', () => {
          const ptr = allocator.allocate(32);
 
-         expect(allocator.is_valid_memory_range(ptr, 0)).toBe(true);
+         expect(allocator.is_valid_memory_range(ptr, 0)).to_be(true, 'zero size access check');
       });
 
       it('should return false for a valid allocation but off-by-one size (overflow)', () => {
          const ptr = allocator.allocate(32);
          const size = allocator.get_allocation_size(ptr);
 
-         expect(allocator.is_valid_memory_range(ptr, size + 1)).toBe(false);
+         expect(allocator.is_valid_memory_range(ptr, size + 1)).to_be(false, 'overflow check (+1)');
       });
 
       it('should return false for a valid allocation but overflowing size', () => {
          const ptr = allocator.allocate(32);
          const size = allocator.get_allocation_size(ptr);
 
-         expect(allocator.is_valid_memory_range(ptr, size + 100)).toBe(false);
+         expect(allocator.is_valid_memory_range(ptr, size + 100)).to_be(false, 'large overflow check');
       });
 
       it('should return false for a pointer that has been freed (use-after-free)', () => {
@@ -97,31 +100,31 @@ describe('TlsfAllocator safety features', () => {
 
          allocator.free(ptr);
 
-         expect(allocator.is_valid_memory_range(ptr, size)).toBe(false);
-         expect(allocator.is_valid_memory_range(ptr, 1)).toBe(false);
+         expect(allocator.is_valid_memory_range(ptr, size)).to_be(false, 'use-after-free check (full size)');
+         expect(allocator.is_valid_memory_range(ptr, 1)).to_be(false, 'use-after-free check (single byte)');
       });
 
       it('should return true for a null pointer with size 0', () => {
-         expect(allocator.is_valid_memory_range(GLOBAL_NULL_POINTER, 0)).toBe(true);
+         expect(allocator.is_valid_memory_range(NULLPTR, 0)).to_be(true, 'null pointer with zero size check');
       });
 
       it('should return false for a null pointer with non-zero size', () => {
-         expect(allocator.is_valid_memory_range(GLOBAL_NULL_POINTER, 1)).toBe(false);
+         expect(allocator.is_valid_memory_range(NULLPTR, 1)).to_be(false, 'null pointer with size 1 check');
       });
 
       it('should return false for a pointer outside the managed region (too high)', () => {
-         expect(allocator.is_valid_memory_range(POOL_SIZE + 100, 10)).toBe(false);
+         expect(allocator.is_valid_memory_range(POOL_SIZE + 100, 10)).to_be(false, 'oob high check');
       });
 
       it('should return false for a pointer outside the managed region (too low/negative)', () => {
-         expect(allocator.is_valid_memory_range(-10, 10)).toBe(false);
+         expect(allocator.is_valid_memory_range(-10, 10)).to_be(false, 'oob low/negative check');
       });
 
       it('should return false for a pointer inside the region but not a valid user ptr', () => {
          const ptr = allocator.allocate(32);
 
-         expect(allocator.is_valid_memory_range(ptr - 1, 1)).toBe(false);
-         expect(allocator.is_valid_memory_range(ptr + 1, 16)).toBe(false);
+         expect(allocator.is_valid_memory_range(ptr - 1, 1)).to_be(false, 'interior invalid pointer check (minus 1)');
+         expect(allocator.is_valid_memory_range(ptr + 1, 16)).to_be(false, 'interior invalid pointer check (plus 1)');
       });
    });
 });

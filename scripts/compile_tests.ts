@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,6 +8,17 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/scripts/compile_tests.ts
  */
 
-import { compile_all_tests } from '@eldritch-engine/builder/compile_tests';
+import { compile_all_tests } from '@eldritch-engine/builder-core/compile_tests';
+import { get_runtime_args } from '@eldritch-engine/utils/std/cli';
 
-await compile_all_tests();
+const args = get_runtime_args();
+
+const force = args.get_bool('force');
+const include_ignored = args.get_bool('include-ignored');
+const specific_file = args.get_string('file') ?? args.get_positional(0);
+
+await compile_all_tests({
+   force,
+   include_ignored,
+   specific_file
+});

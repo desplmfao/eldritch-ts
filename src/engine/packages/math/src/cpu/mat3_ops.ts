@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -10,10 +10,10 @@
 
 import { EPSILON } from '@self/common';
 
-import { Mat3 } from '@self/cpu/mat3';
-import type { Vec2 } from '@self/cpu/vec2';
-import type { Mat4 } from '@self/cpu/mat4';
-import type { Quat } from '@self/cpu/quat';
+import type { Vec2Like } from '@self/cpu/vec2';
+import type { Mat3Like } from '@self/cpu/mat3';
+import type { Mat4Like } from '@self/cpu/mat4';
+import type { QuatLike } from '@self/cpu/quat';
 
 /**
  * sets a mat3 to the identity matrix
@@ -22,9 +22,9 @@ import type { Quat } from '@self/cpu/quat';
  *
  * @returns `out`
  */
-export function identity(
-   out: Mat3
-): Mat3 {
+export function identity<T extends Mat3Like>(
+   out: T
+): T {
    out[0] = 1;
    out[1] = 0;
    out[2] = 0;
@@ -48,10 +48,11 @@ export function identity(
  *
  * @returns `out`
  */
-export function copy(
-   out: Mat3,
-   a: Mat3
-): Mat3 {
+export function copy<T extends Mat3Like>(
+   out: T,
+   //
+   a: Mat3Like
+): T {
    out[0] = a[0];
    out[1] = a[1];
    out[2] = a[2];
@@ -76,11 +77,12 @@ export function copy(
  *
  * @returns `out`
  */
-export function multiply(
-   out: Mat3,
-   a: Mat3,
-   b: Mat3
-): Mat3 {
+export function multiply<T extends Mat3Like>(
+   out: T,
+   //
+   a: Mat3Like,
+   b: Mat3Like
+): T {
    const a00 = a[0];
    const a01 = a[1];
    const a02 = a[2];
@@ -128,10 +130,11 @@ export function multiply(
  *
  * @returns `out`
  */
-export function transpose(
-   out: Mat3,
-   a: Mat3
-): Mat3 {
+export function transpose<T extends Mat3Like>(
+   out: T,
+   //
+   a: Mat3Like
+): T {
    if (out === a) {
       const a01 = a[1];
       const a02 = a[2];
@@ -174,7 +177,7 @@ export function transpose(
  * @returns determinant of a
  */
 export function determinant(
-   a: Mat3
+   a: Mat3Like
 ): number {
    const a00 = a[0];
    const a01 = a[1];
@@ -203,10 +206,11 @@ export function determinant(
  *
  * @returns `out`
  */
-export function adjoint(
-   out: Mat3,
-   a: Mat3
-): Mat3 {
+export function adjoint<T extends Mat3Like>(
+   out: T,
+   //
+   a: Mat3Like
+): T {
    const a00 = a[0];
    const a01 = a[1];
    const a02 = a[2];
@@ -242,10 +246,11 @@ export function adjoint(
  *
  * @returns `out`
  */
-export function invert(
-   out: Mat3,
-   a: Mat3
-): Mat3 {
+export function invert<T extends Mat3Like>(
+   out: T,
+   //
+   a: Mat3Like
+): T {
    const a00 = a[0];
    const a01 = a[1];
    const a02 = a[2];
@@ -294,10 +299,11 @@ export function invert(
  *
  * @returns `out`
  */
-export function from_mat4(
-   out: Mat3,
-   a: Mat4
-): Mat3 {
+export function from_mat4<T extends Mat3Like>(
+   out: T,
+   //
+   a: Mat4Like
+): T {
    out[0] = a[0];
    out[1] = a[1];
    out[2] = a[2];
@@ -321,14 +327,15 @@ export function from_mat4(
  *
  * @returns `out`
  */
-export function from_quat(
-   out: Mat3,
-   q: Quat
-): Mat3 {
-   const x = q.x;
-   const y = q.y;
-   const z = q.z;
-   const w = q.w;
+export function from_quat<T extends Mat3Like>(
+   out: T,
+   //
+   q: QuatLike
+): T {
+   const x = q[0];
+   const y = q[1];
+   const z = q[2];
+   const w = q[3];
 
    const x2 = x + x;
    const y2 = y + y;
@@ -369,10 +376,11 @@ export function from_quat(
  *
  * @returns `out`
  */
-export function from_translation(
-   out: Mat3,
-   v: Vec2
-): Mat3 {
+export function from_translation<T extends Mat3Like>(
+   out: T,
+   //
+   v: Vec2Like
+): T {
    out[0] = 1;
    out[1] = 0;
    out[2] = 0;
@@ -381,8 +389,8 @@ export function from_translation(
    out[4] = 1;
    out[5] = 0;
 
-   out[6] = v.x;
-   out[7] = v.y;
+   out[6] = v[0];
+   out[7] = v[1];
    out[8] = 1;
 
    return out;
@@ -396,10 +404,11 @@ export function from_translation(
  *
  * @returns `out`
  */
-export function from_rotation(
-   out: Mat3,
+export function from_rotation<T extends Mat3Like>(
+   out: T,
+   //
    rad: number
-): Mat3 {
+): T {
    const s = Math.sin(rad);
    const c = Math.cos(rad);
 
@@ -426,16 +435,17 @@ export function from_rotation(
  *
  * @returns `out`
  */
-export function from_scaling(
-   out: Mat3,
-   v: Vec2
-): Mat3 {
-   out[0] = v.x;
+export function from_scaling<T extends Mat3Like>(
+   out: T,
+   //
+   v: Vec2Like
+): T {
+   out[0] = v[0];
    out[1] = 0;
    out[2] = 0;
 
    out[3] = 0;
-   out[4] = v.y;
+   out[4] = v[1];
    out[5] = 0;
 
    out[6] = 0;
@@ -454,11 +464,12 @@ export function from_scaling(
  *
  * @returns `out`
  */
-export function translate(
-   out: Mat3,
-   a: Mat3,
-   v: Vec2
-): Mat3 {
+export function translate<T extends Mat3Like>(
+   out: T,
+   //
+   a: Mat3Like,
+   v: Vec2Like
+): T {
    const a00 = a[0];
    const a01 = a[1];
    const a02 = a[2];
@@ -471,8 +482,8 @@ export function translate(
    const a21 = a[7];
    const a22 = a[8];
 
-   const x = v.x;
-   const y = v.y;
+   const x = v[0];
+   const y = v[1];
 
    out[0] = a00;
    out[1] = a01;
@@ -498,11 +509,12 @@ export function translate(
  *
  * @returns `out`
  */
-export function rotate(
-   out: Mat3,
-   a: Mat3,
+export function rotate<T extends Mat3Like>(
+   out: T,
+   //
+   a: Mat3Like,
    rad: number
-): Mat3 {
+): T {
    const a00 = a[0];
    const a01 = a[1];
    const a02 = a[2];
@@ -540,21 +552,22 @@ export function rotate(
  *
  * @returns `out`
  */
-export function scale(
-   out: Mat3,
-   a: Mat3,
-   v: Vec2
-): Mat3 {
-   const x = v.x;
-   const y = v.y;
+export function scale<T extends Mat3Like>(
+   out: T,
+   //
+   a: Mat3Like,
+   v: Vec2Like
+): T {
+   const x = v[0];
+   const y = v[1];
 
-   out[0] = (a[0] * x);
-   out[1] = (a[1] * x);
-   out[2] = (a[2] * x);
+   out[0] = (a[0]! * x);
+   out[1] = (a[1]! * x);
+   out[2] = (a[2]! * x);
 
-   out[3] = (a[3] * y);
-   out[4] = (a[4] * y);
-   out[5] = (a[5] * y);
+   out[3] = (a[3]! * y);
+   out[4] = (a[4]! * y);
+   out[5] = (a[5]! * y);
 
    if (a !== out) {
       out[6] = a[6];
@@ -575,21 +588,22 @@ export function scale(
  *
  * @returns `out`
  */
-export function lerp(
-   out: Mat3,
-   a: Mat3,
-   b: Mat3,
+export function lerp<T extends Mat3Like>(
+   out: T,
+   //
+   a: Mat3Like,
+   b: Mat3Like,
    t: number
-): Mat3 {
-   out[0] = (a[0] + t * (b[0] - a[0]));
-   out[1] = (a[1] + t * (b[1] - a[1]));
-   out[2] = (a[2] + t * (b[2] - a[2]));
-   out[3] = (a[3] + t * (b[3] - a[3]));
-   out[4] = (a[4] + t * (b[4] - a[4]));
-   out[5] = (a[5] + t * (b[5] - a[5]));
-   out[6] = (a[6] + t * (b[6] - a[6]));
-   out[7] = (a[7] + t * (b[7] - a[7]));
-   out[8] = (a[8] + t * (b[8] - a[8]));
+): T {
+   out[0] = (a[0]! + t * (b[0]! - a[0]!));
+   out[1] = (a[1]! + t * (b[1]! - a[1]!));
+   out[2] = (a[2]! + t * (b[2]! - a[2]!));
+   out[3] = (a[3]! + t * (b[3]! - a[3]!));
+   out[4] = (a[4]! + t * (b[4]! - a[4]!));
+   out[5] = (a[5]! + t * (b[5]! - a[5]!));
+   out[6] = (a[6]! + t * (b[6]! - a[6]!));
+   out[7] = (a[7]! + t * (b[7]! - a[7]!));
+   out[8] = (a[8]! + t * (b[8]! - a[8]!));
 
    return out;
 }
@@ -603,8 +617,8 @@ export function lerp(
  * @returns true if the matrices are approximately equal
  */
 export function equals_approximately(
-   a: Mat3,
-   b: Mat3
+   a: Mat3Like,
+   b: Mat3Like
 ): boolean {
    for (let i = 0; i < 9; i++) {
       if (
@@ -631,8 +645,8 @@ export function equals_approximately(
  * @returns true if the matrices are equal
  */
 export function equals(
-   a: Mat3,
-   b: Mat3
+   a: Mat3Like,
+   b: Mat3Like
 ): boolean {
    for (let i = 0; i < 9; i++) {
       if (a[i] !== b[i]) {

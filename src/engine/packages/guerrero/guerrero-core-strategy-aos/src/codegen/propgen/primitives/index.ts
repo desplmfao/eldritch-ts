@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,23 +8,55 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core-strategy-aos/src/codegen/propgen/primitives/index.ts
  */
 
-import type { PropertyLayout, SchemaLayout, UnionVariantMetadata } from '@eldritch-engine/type-utils/guerrero/index';
+import type { PropertyLayout, SchemaLayout, BinaryTypeInfo, MetadataProperty, UnionVariantMetadata } from '@eldritch-engine/type-utils/guerrero/index';
 import type { ICodegenStrategy, IPropertyCodegen } from '@eldritch-engine/type-utils/guerrero/codegen';
-import type { TypeNode, PrimitiveTypeNode } from '@eldritch-engine/type-utils/guerrero/parser';
+import type { TypeNode, IdentifierTypeNode } from '@eldritch-engine/type-utils/guerrero/parser';
+
+import type { ITypeResolver } from '@eldritch-engine/type-utils/builder/resolver';
 
 import { generate_schema_layout_code } from '@eldritch-engine/guerrero-core/utils/schema';
-import { FIXED_PRIMITIVE_TYPE_DETAILS, FIXED_PRIMITIVE_TYPES } from '@eldritch-engine/guerrero-core/layout/constants';
+import { get_effective_property_type } from '@eldritch-engine/guerrero-core/codegen/utils';
 
-//
-//
+import { PRIMITIVE_TYPE_DETAILS, PRIMITIVE_TYPES } from '@self/metadata';
 
 export class FixedPrimitivePropgen implements IPropertyCodegen {
+   can_handle_type_node(
+      strategy: ICodegenStrategy,
+      //
+      node: TypeNode
+   ): boolean {
+      return node.kind === 'identifier'
+         && PRIMITIVE_TYPES.has(node.name);
+   }
+
+   calculate_binary_info(
+      strategy: ICodegenStrategy,
+      resolver: ITypeResolver,
+      //
+      node: TypeNode,
+      prop_metadata?: MetadataProperty,
+      context_file_path?: string
+   ): BinaryTypeInfo {
+      if (node.kind !== 'identifier') {
+         throw new Error(`FixedPrimitivePropgen expects identifier node, got ${node.kind}`);
+      }
+
+      const details = PRIMITIVE_TYPE_DETAILS.get(node.name)!;
+
+      return {
+         size: details.size,
+         alignment: details.alignment
+      };
+   }
 
    can_handle(
       strategy: ICodegenStrategy,
+      //
       property_layout: PropertyLayout
    ): boolean {
-      const is_fixed_primitive_str = FIXED_PRIMITIVE_TYPES.has(property_layout.type);
+      const type_to_check = get_effective_property_type(property_layout);
+
+      const is_fixed_primitive_str = PRIMITIVE_TYPES.has(type_to_check);
       const is_not_dynamic = !property_layout.binary_info.is_dynamic;
       const is_not_nested_struct = !property_layout.binary_info.is_nested_struct;
       const is_not_array = property_layout.binary_info.element_count == null;
@@ -38,13 +70,14 @@ export class FixedPrimitivePropgen implements IPropertyCodegen {
    can_handle_as_standalone(
       type_node: TypeNode
    ): boolean {
-      return type_node.kind === 'primitive'
-         && FIXED_PRIMITIVE_TYPES.has(type_node.name);
+      return type_node.kind === 'identifier'
+         && PRIMITIVE_TYPES.has(type_node.name);
    }
 
    generate_standalone_view_class(
       strategy: ICodegenStrategy,
-      type_node: TypeNode,
+      //
+      type_node: IdentifierTypeNode,
       class_name: string
    ): {
       code: string;
@@ -52,11 +85,14 @@ export class FixedPrimitivePropgen implements IPropertyCodegen {
       schema: SchemaLayout;
       internal_dependencies: Set<string>;
    } {
-      const primitive_node = type_node as PrimitiveTypeNode;
-      const details = FIXED_PRIMITIVE_TYPE_DETAILS.get(primitive_node.name)!;
+      const details = PRIMITIVE_TYPE_DETAILS.get(type_node.name)!;
       const ts_type = details.ts_type;
-      const little_endian_arg_pv = details.needs_little_endian_arg ? ', LITTLE_ENDIAN' : '';
-      let getter_impl_pv = `this.__view.${details.getter}(this.__byte_offset${little_endian_arg_pv})`;
+
+      const shift_expr = details.shift > 0
+         ? ` >> ${details.shift}`
+         : '';
+
+      let getter_impl_pv = `this.z_$views.${details.view_name}[this.z_$byte_offset${shift_expr}]!`;
 
       if (details.data_type === 'boolean') {
          getter_impl_pv = `!!(${getter_impl_pv})`;
@@ -64,8 +100,7 @@ export class FixedPrimitivePropgen implements IPropertyCodegen {
 
       const imports = new Set([
          'PrimitiveView',
-         'SchemaLayout',
-         'LITTLE_ENDIAN'
+         'SchemaLayout'
       ]);
 
       const schema_layout: SchemaLayout = {
@@ -81,14 +116,14 @@ export class FixedPrimitivePropgen implements IPropertyCodegen {
       const code = `\
 export class ${class_name} extends PrimitiveView<${ts_type}> {
 
-   static readonly __schema: SchemaLayout = ${schema_code};
+   static readonly z_$schema: SchemaLayout = ${schema_code};
 
    get value(): ${ts_type} {
       return ${getter_impl_pv};
    }
 
    set value(v: ${ts_type}) {
-      this.__view.${details.setter}(this.__byte_offset, ${details.data_type === 'boolean' ? 'v ? 1 : 0' : 'v'}${little_endian_arg_pv});
+      this.z_$views.${details.view_name}[this.z_$byte_offset${shift_expr}] = ${details.data_type === 'boolean' ? 'v ? 1 : 0' : 'v'};
    }
 }\
 `;
@@ -103,20 +138,27 @@ export class ${class_name} extends PrimitiveView<${ts_type}> {
 
    generate_getter(
       strategy: ICodegenStrategy,
+      //
       property_layout: PropertyLayout,
       class_name: string
    ): string {
       const is_optional = property_layout.binary_info.is_optional;
-      const base_type_str = property_layout.type;
-      const details = FIXED_PRIMITIVE_TYPE_DETAILS.get(base_type_str);
+      const base_type_str = get_effective_property_type(property_layout);
+      const details = PRIMITIVE_TYPE_DETAILS.get(base_type_str);
 
       if (!details) {
          throw new Error(`no details found for primitive type '${base_type_str}' during getter generation`);
       }
 
       const prop_key_str = String(property_layout.property_key);
-      const ts_type = is_optional ? `${details.ts_type} | undefined` : details.ts_type;
-      const little_endian_arg = details.needs_little_endian_arg ? ', LITTLE_ENDIAN' : '';
+
+      const ts_type = is_optional
+         ? `${details.ts_type} | undefined`
+         : details.ts_type;
+
+      const shift_expr = details.shift > 0
+         ? ` >> ${details.shift}`
+         : '';
 
       const comment_block = property_layout.description
          ? `\
@@ -126,22 +168,24 @@ export class ${class_name} extends PrimitiveView<${ts_type}> {
 `
          : '';
 
+      const mw_start = strategy.generate_middleware_from_type('generate_getter_start', property_layout, class_name);
+      const mw_asc = strategy.generate_middleware_from_type('generate_getter_after_safety_check', property_layout, class_name);
+      const mw_br = strategy.generate_middleware_from_type('generate_getter_before_return', property_layout, class_name);
+
       if (
          property_layout.bit_width != null
          && property_layout.bit_offset != null
       ) {
-         const getter_logic = `\
-      const container_offset = this.__byte_offset + ${property_layout.offset};
-      const container_value = this.__view.getUint32(container_offset, true);
-      const value = (container_value >> ${property_layout.bit_offset}) & ((1 << ${property_layout.bit_width}) - 1);
-`;
-         const return_statement = details.data_type === 'boolean' ? 'return !!value;' : 'return value;';
-
          return `\
 ${comment_block}
    get ${prop_key_str}(): ${ts_type} {
-${getter_logic}
-      ${return_statement}
+${mw_start}
+      const container_offset = this.z_$byte_offset + ${property_layout.offset};
+      const container_value = this.z_$views.u32[container_offset >> 2]!;
+      const value = (container_value >> ${property_layout.bit_offset}) & ((1 << ${property_layout.bit_width}) - 1);
+${mw_asc}
+${mw_br}
+      ${details.data_type === 'boolean' ? 'return !!value;' : 'return value;'}
    }\
 `;
       }
@@ -150,29 +194,39 @@ ${getter_logic}
          return `\
 ${comment_block}
    get ${prop_key_str}(): ${ts_type} {
-      const prop_schema = ${class_name}.__schema.properties[${property_layout.order}]!;
-      const presence_flag = this.__view.getUint8(this.__byte_offset + prop_schema.offset);
+${mw_start}
+      const prop_schema = ${class_name}.z_$schema.properties[${property_layout.order}]!;
+      const presence_flag = this.z_$views.u8[this.z_$byte_offset + prop_schema.offset]!;
 
       if (presence_flag === 0) {
-         return null;
+         return;
       }
+${mw_asc}
 
-      const data_offset = (this.__byte_offset + prop_schema.offset + 1 + (prop_schema.alignment - 1)) & ~(prop_schema.alignment - 1);
+      const data_offset = (this.z_$byte_offset + prop_schema.offset + 1 + (prop_schema.alignment - 1)) & ~(prop_schema.alignment - 1);
 
-      return ${details.data_type === 'boolean'
-               ? `!!this.__view.${details.getter}(data_offset${little_endian_arg})`
-               : `this.__view.${details.getter}(data_offset${little_endian_arg})`};
+      const result = ${details.data_type === 'boolean'
+               ? `!!this.z_$views.${details.view_name}[data_offset${shift_expr}]!`
+               : `this.z_$views.${details.view_name}[data_offset${shift_expr}]!`};
+
+${mw_br}
+      return result;
    }\
 `;
       } else {
          return `\
 ${comment_block}
    get ${prop_key_str}(): ${ts_type} {
-      const prop_schema = ${class_name}.__schema.properties[${property_layout.order}]!;
+${mw_start}
+      const prop_schema = ${class_name}.z_$schema.properties[${property_layout.order}]!;
+${mw_asc}
 
-      return ${details.data_type === 'boolean'
-               ? `!!this.__view.${details.getter}(this.__byte_offset + prop_schema.offset${little_endian_arg})`
-               : `this.__view.${details.getter}(this.__byte_offset + prop_schema.offset${little_endian_arg})`};
+      const result = ${details.data_type === 'boolean'
+               ? `!!this.z_$views.${details.view_name}[(this.z_$byte_offset + prop_schema.offset)${shift_expr}]!`
+               : `this.z_$views.${details.view_name}[(this.z_$byte_offset + prop_schema.offset)${shift_expr}]!`};
+
+${mw_br}
+      return result;
    }\
 `;
       }
@@ -180,22 +234,33 @@ ${comment_block}
 
    generate_setter(
       strategy: ICodegenStrategy,
+      //
       property_layout: PropertyLayout,
       class_name: string
    ): string {
       const setter_access = property_layout.read_only ? 'private set' : 'set';
       const is_optional = property_layout.binary_info.is_optional;
-      const base_type_str = property_layout.type;
-      const details = FIXED_PRIMITIVE_TYPE_DETAILS.get(base_type_str);
+      const base_type_str = get_effective_property_type(property_layout);
+      const details = PRIMITIVE_TYPE_DETAILS.get(base_type_str);
 
       if (!details) {
          throw new Error(`no details found for primitive type '${base_type_str}' during setter generation`);
       }
 
       const prop_key_str = String(property_layout.property_key);
-      const little_endian_arg = details.needs_little_endian_arg ? ', LITTLE_ENDIAN' : '';
 
-      const setter_param = is_optional ? `value?: ${details.ts_type}` : `value: ${details.ts_type}`;
+      const shift_expr = details.shift > 0
+         ? ` >> ${details.shift}`
+         : '';
+
+      const setter_param = is_optional
+         ? `value?: ${details.ts_type}`
+         : `value: ${details.ts_type}`;
+
+      const mw_start = strategy.generate_middleware_from_type('generate_setter_start', property_layout, class_name);
+      const mw_asc = strategy.generate_middleware_from_type('generate_setter_after_safety_check', property_layout, class_name);
+      const mw_ba = strategy.generate_middleware_from_type('generate_setter_before_assignment', property_layout, class_name);
+      const mw_end = strategy.generate_middleware_from_type('generate_setter_end', property_layout, class_name);
 
       if (
          property_layout.bit_width != null
@@ -227,43 +292,55 @@ ${comment_block}
          }
 
          const setter_logic = `\
-      const container_offset = this.__byte_offset + ${property_layout.offset};
-      const current_container_value = this.__view.getUint32(container_offset, true);
+      const container_offset = this.z_$byte_offset + ${property_layout.offset};
+      const current_container_value = this.z_$views.u32[container_offset >> 2]!;
       const value_mask = (1 << ${bit_width}) - 1;
       const cleared_container = current_container_value & ~(value_mask << ${bit_offset});
       const new_container_value = cleared_container | ((${value_to_set} & value_mask) << ${bit_offset});
 
-      this.__view.setUint32(container_offset, new_container_value, true);\
+      this.z_$views.u32[container_offset >> 2] = new_container_value;\
 `;
 
          return `\
    ${setter_access} ${prop_key_str}(value: ${details.ts_type}) {
-      //\/ #if SAFETY
+${mw_start}
+      //\/ #if IS_SAFETY_ENABLED
 ${safety_check}
       //\/ #endif
+${mw_asc}
 
+${mw_ba}
 ${setter_logic}
+${mw_end}
    }\
 `;
       }
 
-      const value_to_set = details.data_type === 'boolean' ? 'value ? 1 : 0' : 'value';
+      const value_to_set = details.data_type === 'boolean'
+         ? 'value ? 1 : 0'
+         : 'value';
 
       if (is_optional) {
          return `\
    ${setter_access} ${prop_key_str}(${setter_param}) {
-      const prop_schema = ${class_name}.__schema.properties[${property_layout.order}]!;
+${mw_start}
+      const prop_schema = ${class_name}.z_$schema.properties[${property_layout.order}]!;
 
       if (value == null) {
-         this.__view.setUint8(this.__byte_offset + prop_schema.offset, 0);
-
+         this.z_$views.u8[this.z_$byte_offset + prop_schema.offset] = 0;
+         
+${mw_asc}
+${mw_end}
          return;
       }
+${mw_asc}
 
-      this.__view.setUint8(this.__byte_offset + prop_schema.offset, 1);
-      const data_offset = (this.__byte_offset + prop_schema.offset + 1 + (prop_schema.alignment - 1)) & ~(prop_schema.alignment - 1);
+      this.z_$views.u8[this.z_$byte_offset + prop_schema.offset] = 1;
+      const data_offset = (this.z_$byte_offset + prop_schema.offset + 1 + (prop_schema.alignment - 1)) & ~(prop_schema.alignment - 1);
 
-      this.__view.${details.setter}(data_offset, ${value_to_set}${little_endian_arg});
+${mw_ba}
+      this.z_$views.${details.view_name}[data_offset${shift_expr}] = ${value_to_set};
+${mw_end}
    }\
 `;
       } else {
@@ -307,7 +384,7 @@ ${setter_logic}
       if (
 ${condition}
       ) {
-         throw new RangeError(\`value for '${prop_key_str}' (\${value}) is out of range for ${base_type_str} (${min_val_str}-${max_val_str})\`);
+         throw new RangeError(\`value for '${prop_key_str}' (\${value}) is out of range for ${base_type_str} (${min_val_str} - ${max_val_str})\`);
       }\
 `;
                break;
@@ -330,13 +407,17 @@ ${condition}
 
          return `\
    ${setter_access} ${prop_key_str}(${setter_param}) {
-      //\/ #if SAFETY
+${mw_start}
+      //\/ #if IS_SAFETY_ENABLED
 ${safety_check}
       //\/ #endif
+${mw_asc}
 
-      const prop_schema = ${class_name}.__schema.properties[${property_layout.order}]!;
+      const prop_schema = ${class_name}.z_$schema.properties[${property_layout.order}]!;
 
-      this.__view.${details.setter}(this.__byte_offset + prop_schema.offset, ${value_to_set}${little_endian_arg});
+${mw_ba}
+      this.z_$views.${details.view_name}[(this.z_$byte_offset + prop_schema.offset)${shift_expr}] = ${value_to_set};
+${mw_end}
    }\
 `;
       }
@@ -344,6 +425,7 @@ ${safety_check}
 
    get_required_imports(
       strategy: ICodegenStrategy,
+      //
       property_layout: PropertyLayout
    ): Set<string> {
       return new Set<string>();
@@ -351,6 +433,7 @@ ${safety_check}
 
    generate_free_statement(
       strategy: ICodegenStrategy,
+      //
       property_layout: PropertyLayout,
       class_name: string
    ): string | undefined {
@@ -359,25 +442,28 @@ ${safety_check}
 
    generate_hash_statement(
       strategy: ICodegenStrategy,
+      //
       property_layout: PropertyLayout,
       class_name: string
    ): string | undefined {
       const prop_key_str = String(property_layout.property_key);
-      const details = FIXED_PRIMITIVE_TYPE_DETAILS.get(property_layout.type)!;
+      const effective_type = get_effective_property_type(property_layout);
+      const details = PRIMITIVE_TYPE_DETAILS.get(effective_type)!;
 
       if (details.ts_type === 'bigint') {
          return `\
-      hash = (hash * 31 + Number(this.${prop_key_str} ?? 0n)) | 0;\
+      hash = (Math.imul(31, hash) + Number(this.${prop_key_str} ?? 0n)) | 0;\
 `;
       }
 
       return `\
-      hash = (hash * 31 + (this.${prop_key_str} ?? 0)) | 0;\
+      hash = (Math.imul(31, hash) + (Number(this.${prop_key_str} ?? 0))) | 0;\
 `;
    }
 
    generate_equals_statement(
       strategy: ICodegenStrategy,
+      //
       property_layout: PropertyLayout,
       class_name: string
    ): string | undefined {
@@ -392,14 +478,24 @@ ${safety_check}
 
    generate_union_getter_case(
       strategy: ICodegenStrategy,
+      //
       variant: UnionVariantMetadata,
       property_layout: PropertyLayout,
       class_name: string
    ): string | undefined {
-      const details = FIXED_PRIMITIVE_TYPE_DETAILS.get(variant.type_string)!;
-      const little_endian_arg = details.needs_little_endian_arg ? ', LITTLE_ENDIAN' : '';
-      const getter_call = `this.__view.${details.getter}(data_offset${little_endian_arg})`;
-      const final_return = details.data_type === 'boolean' ? `!!(${getter_call})` : getter_call;
+      const fqt = strategy.resolve_fully_qualified_type(variant.type_string);
+
+      const details = PRIMITIVE_TYPE_DETAILS.get(fqt)!;
+
+      const shift_expr = details.shift > 0
+         ? ` >> ${details.shift}`
+         : '';
+
+      const getter_call = `this.z_$views.${details.view_name}[data_offset${shift_expr}]!`;
+
+      const final_return = details.data_type === 'boolean'
+         ? `!!(${getter_call})`
+         : getter_call;
 
       return `\
             case ${variant.tag}: {
@@ -410,14 +506,23 @@ ${safety_check}
 
    generate_union_setter_case(
       strategy: ICodegenStrategy,
+      //
       variant: UnionVariantMetadata,
       property_layout: PropertyLayout,
       class_name: string
    ): string | undefined {
-      const details = FIXED_PRIMITIVE_TYPE_DETAILS.get(variant.type_string)!;
+      const fqt = strategy.resolve_fully_qualified_type(variant.type_string);
+
+      const details = PRIMITIVE_TYPE_DETAILS.get(fqt)!;
       const ts_type = details.ts_type;
-      const little_endian_arg = details.needs_little_endian_arg ? ', LITTLE_ENDIAN' : '';
-      const value_to_set = details.data_type === 'boolean' ? 'value ? 1 : 0' : 'value';
+
+      const shift_expr = details.shift > 0
+         ? ` >> ${details.shift}`
+         : '';
+
+      const value_to_set = details.data_type === 'boolean'
+         ? 'value ? 1 : 0'
+         : 'value';
 
       return `\
       if (typeof value === '${ts_type}') {
@@ -426,19 +531,33 @@ ${safety_check}
          if (current_tag !== new_tag) {
             free_and_clear_current();
 
-            this.__view.setUint8(tag_offset, new_tag);
+            this.z_$views.u8[tag_offset] = new_tag;
          }
 
-         this.__view.${details.setter}(data_offset, ${value_to_set}${little_endian_arg});
+         this.z_$views.${details.view_name}[data_offset${shift_expr}] = ${value_to_set};
       }\
 `;
    }
 
    generate_union_free_case(
       strategy: ICodegenStrategy,
+      //
       variant: UnionVariantMetadata,
       property_layout: PropertyLayout
    ): string | undefined {
-      return `case ${variant.tag}: break; // no-op`;
+      return `case ${variant.tag}: break; // nop`;
+   }
+
+   generate_constructor_extensions(
+      strategy: ICodegenStrategy,
+      //
+      property_layout: PropertyLayout,
+      class_name: string
+   ): {
+      constructor_params?: string;
+      this_assignments?: string;
+      injected_properties?: string;
+   } | undefined {
+      return;
    }
 }

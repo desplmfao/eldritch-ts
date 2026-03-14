@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,19 +8,23 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/ecs/ecs-tests/src/world/entity/deferred.ts
  */
 
-import { describe, it, expect, beforeEach } from 'bun:test';
+import { describe, it, expect, before_each, after_each } from '@eldritch-engine/test/index';
+
+import { Reflectable } from '@eldritch-engine/guerrero-core/reflect/decorators';
 
 import { World } from '@eldritch-engine/ecs-core/world';
 
 import type { IWorldStorageBackend } from '@eldritch-engine/ecs-core/types/world_storage_backend';
-import { Component } from '@eldritch-engine/ecs-core/types/component';
 import { Schedule } from '@eldritch-engine/ecs-core/types/schedule';
 
 import { DefaultPlugins } from '@eldritch-engine/ecs-core/ecs/default_plugins';
 
 import { ResourceCommandBuffer } from '@eldritch-engine/ecs-core/ecs/resources/command_buffer';
 
-class CompA extends Component { }
+import { ComponentTag } from '@eldritch-engine/ecs-core/ecs/components/collaring/tag';
+
+@Reflectable()
+export class CompA extends ComponentTag { }
 
 export async function make_test(
    storage_backend: IWorldStorageBackend
@@ -29,7 +33,7 @@ export async function make_test(
       let world: World;
       let cmd_buffer: ResourceCommandBuffer;
 
-      beforeEach(async () => {
+      before_each(async () => {
          world = new World({
             storage_backend,
             logger_options: {
@@ -37,10 +41,17 @@ export async function make_test(
             }
          });
 
-         await world.add_plugin(new DefaultPlugins());
+         await world.add_plugins([
+            new DefaultPlugins()
+         ]);
+
          await world.initialize();
 
          cmd_buffer = world.storage.get(ResourceCommandBuffer)!;
+      });
+
+      after_each(async () => {
+         await world.cleanup();
       });
 
       it('should defer spawning an entity and create it after flushing', async () => {
@@ -50,46 +61,49 @@ export async function make_test(
             ]
          });
 
-         expect(cmd_buffer.spawn_definitions.length).toBe(1);
+         const buffer = cmd_buffer.get_current_buffer();
+         expect(buffer.spawn_definitions.length).to_be(1, 'spawn def should be buffered');
 
-         let found = world.entity_find_direct([CompA.name]);
-         expect(found).toBeUndefined();
+         let found = world.entity_find_direct([CompA]);
+         expect(found).to_be_undefined('entity should not exist before flush');
 
-         await world.update(Schedule.FixedFlush);
+         await world.update(Schedule.LastStartupFlush);
 
-         expect(cmd_buffer.spawn_definitions.length).toBe(0);
-         found = world.entity_find_direct([CompA.name]);
-         expect(found).toBeDefined();
-         expect(world.entity_is_alive(found!)).toBe(true);
+         expect(buffer.spawn_definitions.length).to_be(0, 'buffer should be empty after flush');
+         found = world.entity_find_direct([CompA]);
+         expect(found).to_be_defined('entity should be found after flush');
+         expect(world.entity_is_alive(found!)).to_be(true, 'entity should be alive');
       });
 
       it('should defer deleting an entity and remove it after flushing', async () => {
          const entity_id = await world.entity_create_direct();
-         expect(world.entity_is_alive(entity_id)).toBe(true);
+         expect(world.entity_is_alive(entity_id)).to_be(true, 'entity should be alive initially');
 
          world.entity_delete_defer(entity_id);
-         expect(cmd_buffer.delete_entity_commands.has(entity_id)).toBe(true);
-         expect(world.entity_is_alive(entity_id)).toBe(true);
+         const buffer = cmd_buffer.get_current_buffer();
+         expect(buffer.delete_entity_commands.has(entity_id)).to_be(true, 'delete command should be buffered');
+         expect(world.entity_is_alive(entity_id)).to_be(true, 'entity should still be alive before flush');
 
-         await world.update(Schedule.FixedFlush);
+         await world.update(Schedule.LastStartupFlush);
 
-         expect(cmd_buffer.delete_entity_commands.size).toBe(0);
-         expect(world.entity_is_alive(entity_id)).toBe(false);
+         expect(buffer.delete_entity_commands.size).to_be(0, 'buffer should be empty after flush');
+         expect(world.entity_is_alive(entity_id)).to_be(false, 'entity should be dead after flush');
       });
 
       it('should cancel pending component adds if entity is deferred for deletion', async () => {
          const entity_id = await world.entity_create_direct();
 
          world.component_add_multiple_defer(entity_id, [[CompA, {}]]);
-         expect(cmd_buffer.add_component_commands.has(entity_id)).toBe(true);
+         const buffer = cmd_buffer.get_current_buffer();
+         expect(buffer.component_adds.has(entity_id)).to_be(true, 'add component command should be buffered');
 
          world.entity_delete_defer(entity_id);
-         expect(cmd_buffer.delete_entity_commands.has(entity_id)).toBe(true);
-         expect(cmd_buffer.add_component_commands.has(entity_id)).toBe(false);
+         expect(buffer.delete_entity_commands.has(entity_id)).to_be(true, 'delete command should be buffered');
+         expect(buffer.component_adds.has(entity_id)).to_be(false, 'add component command should be cancelled');
 
-         await world.update(Schedule.FixedFlush);
+         await world.update(Schedule.LastStartupFlush);
 
-         expect(world.entity_is_alive(entity_id)).toBe(false);
+         expect(world.entity_is_alive(entity_id)).to_be(false, 'entity should be dead');
       });
    });
 }

@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,7 +8,7 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/shared/packages/builder/builder-core-ifdef/tests/ifdef.test.ts
  */
 
-import { describe, it, expect, mock, beforeEach } from 'bun:test';
+import { describe, it, expect, mock, before_each } from '@eldritch-engine/test/index';
 
 import { REG_EXPS } from '@self/constants';
 import { DirectiveError, type PluginLogicSettings, type WarnCallback } from '@self/types';
@@ -25,8 +25,8 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          const line = '/// #if DEBUG';
          const tokens = [...parser.parse(line)];
 
-         expect(tokens.length).toBe(1);
-         expect(tokens[0]).toEqual({
+         expect(tokens.length).to_be(1);
+         expect(tokens[0]).to_equal({
             type: 'directive',
             line_index: 0,
             line_text: line,
@@ -41,8 +41,8 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          const line = 'const x = 1;';
          const tokens = [...parser.parse(line)];
 
-         expect(tokens.length).toBe(1);
-         expect(tokens[0]).toEqual({
+         expect(tokens.length).to_be(1);
+         expect(tokens[0]).to_equal({
             type: 'content',
             line_index: 0,
             line_text: line,
@@ -53,11 +53,11 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          const content = 'line 1\n/// #if true\nline 3';
          const tokens = [...parser.parse(content)];
 
-         expect(tokens.length).toBe(3);
-         expect(tokens[0]!.type).toBe('content');
-         expect(tokens[1]!.type).toBe('directive');
-         expect(tokens[2]!.type).toBe('content');
-         expect((tokens[1] as any).expression).toBe('true');
+         expect(tokens.length).to_be(3);
+         expect(tokens[0]!.type).to_be('content');
+         expect(tokens[1]!.type).to_be('directive');
+         expect(tokens[2]!.type).to_be('content');
+         expect((tokens[1] as any).expression).to_be('true');
       });
    });
 
@@ -65,8 +65,8 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
       const file_path = '/src/test.ts';
       const warn_fn = mock<WarnCallback>();
 
-      beforeEach(() => {
-         warn_fn.mockClear();
+      before_each(() => {
+         warn_fn.mock_clear();
       });
 
       it('should process a simple true conditional and yield KEEP actions for content', () => {
@@ -76,11 +76,11 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          const tokens = parser.parse('/// #if DEBUG\n  console.log("debug");\n/// #endif');
          const actions = [...processor.process(tokens)];
 
-         expect(actions.length).toBe(3);
-         expect(actions[0]!.type).toBe('PRUNE'); // the #if line
-         expect(actions[1]!.type).toBe('KEEP');
-         expect((actions[1] as any).content).toBe('  console.log("debug");');
-         expect(actions[2]!.type).toBe('PRUNE'); // the #endif line
+         expect(actions.length).to_be(3);
+         expect(actions[0]!.type).to_be('PRUNE'); // the #if line
+         expect(actions[1]!.type).to_be('KEEP');
+         expect((actions[1] as any).content).to_be('  console.log("debug");');
+         expect(actions[2]!.type).to_be('PRUNE'); // the #endif line
       });
 
       it('should process a simple false conditional and yield PRUNE actions for content', () => {
@@ -90,11 +90,11 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          const tokens = parser.parse('/// #if DEBUG\n  console.log("debug");\n/// #endif');
          const actions = [...processor.process(tokens)];
 
-         expect(actions.length).toBe(3);
-         expect(actions[0]!.type).toBe('PRUNE');
-         expect(actions[1]!.type).toBe('PRUNE');
-         expect((actions[1] as any).line_text).toBe('  console.log("debug");');
-         expect(actions[2]!.type).toBe('PRUNE');
+         expect(actions.length).to_be(3);
+         expect(actions[0]!.type).to_be('PRUNE');
+         expect(actions[1]!.type).to_be('PRUNE');
+         expect((actions[1] as any).line_text).to_be('  console.log("debug");');
+         expect(actions[2]!.type).to_be('PRUNE');
       });
 
       it('should handle #define and #undef correctly', () => {
@@ -104,9 +104,9 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          const tokens = parser.parse('/// #define MY_FLAG\n/// #if MY_FLAG\nContent\n/// #endif\n/// #undef MY_FLAG\n/// #if MY_FLAG\nshould be pruned\n/// #endif');
          const actions = [...processor.process(tokens)];
 
-         expect(actions[2]!.type).toBe('KEEP');
-         expect((actions[2] as any).content).toBe('Content');
-         expect(actions[6]!.type).toBe('PRUNE');
+         expect(actions[2]!.type).to_be('KEEP');
+         expect((actions[2] as any).content).to_be('Content');
+         expect(actions[6]!.type).to_be('PRUNE');
       });
 
       it('should handle #define with various value types', () => {
@@ -116,9 +116,9 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          const tokens = parser.parse('/// #define V_TRUE true\n/// #define V_FALSE false\n/// #define V_NUM 123\n/// #if V_TRUE\nContent A\n/// #endif\n/// #if !V_FALSE\nContent B\n/// #endif\n/// #if V_NUM === 123\nContent C\n/// #endif');
          const actions = [...processor.process(tokens)];
 
-         expect((actions.find(a => a.type === 'KEEP' && a.content === 'Content A'))).toBeDefined();
-         expect((actions.find(a => a.type === 'KEEP' && a.content === 'Content B'))).toBeDefined();
-         expect((actions.find(a => a.type === 'KEEP' && a.content === 'Content C'))).toBeDefined();
+         expect((actions.find(a => a.type === 'KEEP' && a.content === 'Content A'))).to_be_defined();
+         expect((actions.find(a => a.type === 'KEEP' && a.content === 'Content B'))).to_be_defined();
+         expect((actions.find(a => a.type === 'KEEP' && a.content === 'Content C'))).to_be_defined();
       });
 
       it('should handle #ifdef and #ifndef', () => {
@@ -128,8 +128,8 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          const tokens = parser.parse('/// #ifdef IS_DEFINED\nContent A\n/// #endif\n/// #ifndef IS_NOT_DEFINED\nContent B\n/// #endif');
          const actions = [...processor.process(tokens)];
 
-         expect((actions.find(a => a.type === 'KEEP' && a.content === 'Content A'))).toBeDefined();
-         expect((actions.find(a => a.type === 'KEEP' && a.content === 'Content B'))).toBeDefined();
+         expect((actions.find(a => a.type === 'KEEP' && a.content === 'Content A'))).to_be_defined();
+         expect((actions.find(a => a.type === 'KEEP' && a.content === 'Content B'))).to_be_defined();
       });
 
       it('should handle #elifdef and #elifndef', () => {
@@ -139,8 +139,8 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          const tokens = parser.parse('/// #ifdef A\nPruned\n/// #elifdef B\nContent B\n/// #elifdef C\nPruned\n/// #endif\n/// #ifdef D\nPruned\n/// #elifndef E\nContent E\n/// #endif');
          const actions = [...processor.process(tokens)];
 
-         expect((actions.find(a => a.type === 'KEEP' && a.content === 'Content B'))).toBeDefined();
-         expect((actions.find(a => a.type === 'KEEP' && a.content === 'Content E'))).toBeDefined();
+         expect((actions.find(a => a.type === 'KEEP' && a.content === 'Content B'))).to_be_defined();
+         expect((actions.find(a => a.type === 'KEEP' && a.content === 'Content E'))).to_be_defined();
       });
 
       it('should ignore #pragma directives', () => {
@@ -150,9 +150,9 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          const tokens = parser.parse('/// #pragma once\nContent');
          const actions = [...processor.process(tokens)];
 
-         expect(actions[0]!.type).toBe('PRUNE'); // the pragma line itself is pruned
-         expect(actions[1]!.type).toBe('KEEP');
-         expect((actions[1] as any).content).toBe('Content');
+         expect(actions[0]!.type).to_be('PRUNE'); // the pragma line itself is pruned
+         expect(actions[1]!.type).to_be('KEEP');
+         expect((actions[1] as any).content).to_be('Content');
       });
 
       it('should throw DirectiveError for unterminated blocks', () => {
@@ -162,7 +162,7 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          const tokens = parser.parse('/// #if true');
 
          const process_action = () => [...processor.process(tokens)];
-         expect(process_action).toThrow(new DirectiveError('unterminated #if block that started on line 1'));
+         expect(process_action).to_throw(new DirectiveError('unterminated #if block that started on line 1'));
       });
 
       it('should call warn_fn for #warning directive', () => {
@@ -172,8 +172,8 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          const tokens = parser.parse('/// #warning a test warning');
 
          [...processor.process(tokens)]; // consume the generator
-         expect(warn_fn).toHaveBeenCalledTimes(1);
-         expect(warn_fn.mock.calls[0]![0]).toBe('a test warning');
+         expect(warn_fn).to_have_been_called_times(1);
+         expect(warn_fn.mock.calls[0]![0]).to_be('a test warning');
       });
 
       it('should throw DirectiveError for #error directive', () => {
@@ -183,7 +183,7 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          const tokens = parser.parse('/// #error a test error');
 
          const processAction = () => [...processor.process(tokens)];
-         expect(processAction).toThrow(new DirectiveError('a test error'));
+         expect(processAction).to_throw(new DirectiveError('a test error'));
       });
 
       describe('expression evaluation', () => {
@@ -198,36 +198,36 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          };
 
          it('should evaluate built-in defined() helper', () => {
-            expect(test_expression("defined('DEBUG')")).toBe(true);
-            expect(test_expression("!defined('UNDEFINED_VAR')")).toBe(true);
+            expect(test_expression("defined('DEBUG')")).to_be(true);
+            expect(test_expression("!defined('UNDEFINED_VAR')")).to_be(true);
          });
 
          it('should evaluate built-in env() helper', () => {
-            expect(test_expression("env('VERSION') === 3")).toBe(true);
-            expect(test_expression("env('UNDEFINED_VAR', 10) === 10")).toBe(true);
+            expect(test_expression("env('VERSION') === 3")).to_be(true);
+            expect(test_expression("env('UNDEFINED_VAR', 10) === 10")).to_be(true);
          });
 
          it('should evaluate magic variables __FILE__ and __LINE__', () => {
             const processor = new IfdefProcessor({ variables }, file_path, warn_fn);
-            expect(processor.eval_expression(`__FILE__ === '${file_path}'`, 10, variables)).toBe(true);
-            expect(processor.eval_expression('__LINE__ === 11', 10, variables)).toBe(true);
+            expect(processor.eval_expression(`__FILE__ === '${file_path}'`, 10, variables)).to_be(true);
+            expect(processor.eval_expression('__LINE__ === 11', 10, variables)).to_be(true);
          });
 
          it('should evaluate with custom helpers', () => {
-            expect(test_expression("is_foo('foo')")).toBe(true);
-            expect(test_expression("is_foo(NAME)")).toBe(false);
+            expect(test_expression("is_foo('foo')")).to_be(true);
+            expect(test_expression("is_foo(NAME)")).to_be(false);
          });
 
          it('should throw for undefined variables in strict mode', () => {
-            expect(() => test_expression('UNDEFINED_VAR', { strict: true })).toThrow(ReferenceError);
+            expect(() => test_expression('UNDEFINED_VAR', { strict: true })).to_throw(ReferenceError);
          });
 
          it('should treat undefined variables as falsy in non-strict mode', () => {
-            expect(test_expression('UNDEFINED_VAR', { strict: false })).toBe(false);
+            expect(test_expression('UNDEFINED_VAR', { strict: false })).to_be(false);
          });
 
          it('should throw a syntax error for an invalid expression', () => {
-            expect(() => test_expression('DEBUG &&')).toThrow(SyntaxError);
+            expect(() => test_expression('DEBUG &&')).to_throw(SyntaxError);
          });
       });
    });
@@ -243,7 +243,7 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          ];
 
          const result = renderer.render(actions as any);
-         expect(result).toBe('line 1\n\nline 3');
+         expect(result).to_be('line 1\n\nline 3');
       });
 
       it('should render PRUNE actions with spaces if fill_with_spaces is true', () => {
@@ -254,7 +254,7 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          ];
 
          const result = renderer.render(actions as any);
-         expect(result).toBe(' '.repeat('line 2'.length));
+         expect(result).to_be(' '.repeat('line 2'.length));
       });
 
       it('should render PRUNE actions as comments if comment_out_lines is true', () => {
@@ -265,7 +265,7 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          ];
 
          const result = renderer.render(actions as any);
-         expect(result).toBe('// line 2');
+         expect(result).to_be('// line 2');
       });
    });
 
@@ -281,8 +281,8 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
 
       const warn_fn = mock<WarnCallback>();
 
-      beforeEach(() => {
-         warn_fn.mockClear();
+      before_each(() => {
+         warn_fn.mock_clear();
       });
 
       it('should keep content if #if condition is true', () => {
@@ -290,7 +290,7 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          const expected = 'line 1\n\nline 2\n\nline 3';
          const result = format_content_stack(content, 'test.ts', default_settings, warn_fn);
 
-         expect(result).toBe(expected);
+         expect(result).to_be(expected);
       });
 
       it('should prune content if #if condition is false', () => {
@@ -298,47 +298,47 @@ describe('@eldritch-engine/builder-core-ifdef', () => {
          const expected = 'line 1\n\n\n\nline 3';
          const result = format_content_stack(content, 'test.ts', default_settings, warn_fn);
 
-         expect(result).toBe(expected);
+         expect(result).to_be(expected);
       });
 
       it('should handle #else correctly', () => {
          const content_true = 'A\n' + '/// #if' + ' DEBUG\n' + 'B\n' + '/// #else\n' + 'C\n' + '/// #endif\n' + 'D';
          const expected_true = 'A\n\nB\n\n\n\nD';
 
-         expect(format_content_stack(content_true, 'test.ts', default_settings, warn_fn)).toBe(expected_true);
+         expect(format_content_stack(content_true, 'test.ts', default_settings, warn_fn)).to_be(expected_true);
 
          const content_false = 'A\n' + '/// #if' + ' PROD\n' + 'B\n' + '/// #else\n' + 'C\n' + '/// #endif\n' + 'D';
          const expected_false = 'A\n\n\n\nC\n\nD';
 
-         expect(format_content_stack(content_false, 'test.ts', default_settings, warn_fn)).toBe(expected_false);
+         expect(format_content_stack(content_false, 'test.ts', default_settings, warn_fn)).to_be(expected_false);
       });
 
       it('should handle #ifdef and #ifndef', () => {
          const content_ifdef = '/// #ifdef' + ' DEBUG\n' + '_DEBUG is defined\n' + '/// #endif';
-         expect(format_content_stack(content_ifdef, 'test.ts', default_settings, warn_fn)).toBe('\n_DEBUG is defined\n');
+         expect(format_content_stack(content_ifdef, 'test.ts', default_settings, warn_fn)).to_be('\n_DEBUG is defined\n');
 
          const content_ifndef = '/// #ifndef' + ' UNDEFINED_VAR\n' + '_UNDEFINED_VAR is not defined\n' + '/// #endif';
-         expect(format_content_stack(content_ifndef, 'test.ts', default_settings, warn_fn)).toBe('\n_UNDEFINED_VAR is not defined\n');
+         expect(format_content_stack(content_ifndef, 'test.ts', default_settings, warn_fn)).to_be('\n_UNDEFINED_VAR is not defined\n');
       });
 
       it('should handle nested blocks', () => {
          const content = 'L1\n' + '/// #if' + ' DEBUG\n' + 'L2\n' + '/// #if' + ' LEVEL > 1\n' + 'L3\n' + '/// #endif\n' + 'L4\n' + '/// #endif\n' + 'L5';
          const expected = 'L1\n\nL2\n\nL3\n\nL4\n\nL5';
-         expect(format_content_stack(content, 'test.ts', default_settings, warn_fn)).toBe(expected);
+         expect(format_content_stack(content, 'test.ts', default_settings, warn_fn)).to_be(expected);
       });
 
       it('should throw DirectiveError for unterminated #if block', () => {
          const content = '/// #if' + ' DEBUG\n' + ' some content';
 
          expect(() => format_content_stack(content, 'test.ts', default_settings, warn_fn))
-            .toThrow(new DirectiveError('unterminated #if block that started on line 1'));
+            .to_throw(new DirectiveError('unterminated #if block that started on line 1'));
       });
 
       it('should throw DirectiveError for misplaced #else', () => {
          const content = '/// #else';
 
          expect(() => format_content_stack(content, 'test.ts', default_settings, warn_fn))
-            .toThrow(new DirectiveError('misplaced #else directive'));
+            .to_throw(new DirectiveError('misplaced #else directive'));
       });
    });
 });

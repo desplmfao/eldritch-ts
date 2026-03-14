@@ -1,6 +1,6 @@
 {
    "name": "@eldritch-engine/plugin-input-adapter-bun",
-   "version": "0.1.0-pre.alpha.1",
+   "version": "0.1.0-pre.alpha.2",
    "description": "",
    "license": "MPL-2.0",
    "private": false,
@@ -32,7 +32,6 @@
       "@eldritch-engine/type-utils": "workspace:*"
    },
    "devDependencies": {
-      "@eldritch-engine/tsconfig": "workspace:*",
-      "mitata": "^1.0.34"
+      "@eldritch-engine/tsconfig": "workspace:*"
    }
 }

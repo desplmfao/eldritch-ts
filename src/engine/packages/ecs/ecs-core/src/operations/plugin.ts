@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,15 +8,15 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/ecs/ecs-core/src/operations/plugin.ts
  */
 
-import { get_metadata } from '@eldritch-engine/reflect/index';
-import { default_logger } from '@eldritch-engine/logger/logger';
+import { default_logger } from '@eldritch-engine/logger-core/logger';
 
 import type { IWorld } from '@self/types/world';
 import type { Plugin, PluginConstructor } from '@self/types/plugin';
+import { Schedule } from '@self/types/schedule';
 
-import type { ResourceReflectionMap } from '@self/ecs/resources/reflection';
+import { ResourceCurrentSchedule } from '@self/ecs/resources/core';
 
-import { METHOD_METADATA_KEY, resolve_and_execute } from '@self/reflect/index';
+import { EventPluginAdded } from '@self/ecs/events/core_events';
 
 export function is_single_plugin(
    plugins: Plugin | Plugin[]
@@ -26,8 +26,6 @@ export function is_single_plugin(
 
 export async function add_plugin(
    world: IWorld,
-   //
-   r_reflection_map: ResourceReflectionMap,
    //
    plugin: Plugin
 ): Promise<boolean> {
@@ -44,15 +42,14 @@ export async function add_plugin(
       return false;
    }
 
-   logger.trace(`checking dependencies for '${plugin_name}': [${plugin.dependencies.join(', ')}]`);
+   logger.trace(`checking dependencies for '${plugin_name}'...`);
 
-   const registered_plugin_names = new Set([...world.plugins.keys()].map(p_ctor => p_ctor.name));
-
-   for (const dependency_name of plugin.dependencies) {
-      /// #if SAFETY
-      if (!registered_plugin_names.has(dependency_name)) {
+   /// #if IS_SAFETY_ENABLED || LOGGER_HAS_TRACE
+   for (const dependency_ctor of plugin.dependencies) {
+      /// #if IS_SAFETY_ENABLED
+      if (!world.plugins.has(dependency_ctor)) {
          {
-            const message = `failed to add plugin '${plugin_name}': dependency '${dependency_name}' is not registered. add the dependency plugin first`;
+            const message = `failed to add plugin '${plugin_name}': dependency '${dependency_ctor.name}' is not registered. add the dependency plugin first`;
 
             logger.critical(message);
             throw new Error(message);
@@ -60,8 +57,9 @@ export async function add_plugin(
       }
       /// #endif
 
-      logger.trace(`   -> dependency '${dependency_name}' met`);
+      logger.trace(`   -> dependency '${dependency_ctor.name}' met`);
    }
+   /// #endif
 
    logger.trace(`all dependencies met for '${plugin_name}'`);
 
@@ -72,16 +70,7 @@ export async function add_plugin(
 
       logger.trace(`building plugin '${plugin_name}'...`);
 
-      const is_di_target = get_metadata(METHOD_METADATA_KEY, plugin, 'build');
-      let build_success;
-
-      if (is_di_target) {
-         build_success = await resolve_and_execute(world, r_reflection_map, plugin, 'build', [world]);
-      } else {
-         build_success = await plugin.build(world);
-      }
-
-      if (!build_success) {
+      if (!(await plugin.build(world))) {
          {
             const message = `plugin '${plugin_name}' build method returned false. plugin will not be added`
 
@@ -102,7 +91,12 @@ export async function add_plugin(
 
    world.plugins.set(plugin_constructor, plugin);
 
-   await world.notify('plugin_added', plugin);
+   const schedule = world.storage.get(ResourceCurrentSchedule)?.data ?? Schedule.FirstStartup;
+   const writer = world.storage_backend.event_get_writer(EventPluginAdded, schedule);
+
+   writer.send({
+      plugin_name: plugin.constructor.name
+   });
 
    logger.trace(`plugin '${plugin_name}' added successfully`);
 

@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -14,10 +14,10 @@ import type { IStorage } from '@self/types/storage';
 export class Storage<
    K extends ResourceConstructor = ResourceConstructor
 > implements IStorage<K> {
-   #map = new Map<K, InstanceType<K>>();
+   z_$map = new Map<K, InstanceType<K>>();
 
    get size(): number {
-      return this.#map.size;
+      return this.z_$map.size;
    }
 
    get [Symbol.toStringTag](): string {
@@ -25,24 +25,28 @@ export class Storage<
    }
 
    get<T extends K>(key: T): InstanceType<T> | undefined {
-      return this.#map.get(key);
+      return this.z_$map.get(key);
    }
 
    set<T extends K>(key: T, value: InstanceType<T>): this {
-      this.#map.set(key, value);
+      this.z_$map.set(key, value);
 
       return this;
    }
 
    has(key: K): boolean {
-      return this.#map.has(key);
+      return this.z_$map.has(key);
    }
 
    delete(key: K): boolean {
-      return this.#map.delete(key);
+      return this.z_$map.delete(key);
    }
 
    clear(): void {
-      this.#map.clear();
+      for (const res of this.z_$map.values()) {
+         res.free();
+      }
+
+      this.z_$map.clear();
    }
 }

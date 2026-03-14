@@ -1,7 +1,4 @@
-# this file configures the "new issue" page for the repository.
-# it guides users to the correct template for their submission.
-
-blank_issues_enabled: false # encourage users to use a template
+blank_issues_enabled: false
 
 contact_links:
    - name: ask a question or start a discussion

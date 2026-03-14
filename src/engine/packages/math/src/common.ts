@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,6 +8,7 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/math/src/common.ts
  */
 
+/** */
 export let EPSILON = 0.000001;
 
 /**

@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -15,8 +15,6 @@ import { ResourceAssetServer } from '@eldritch-engine/plugin-assets-core/ecs/res
 import { BrowserHttpSource } from '@self/browser_http_source';
 
 export class PluginAssetsAdapterBrowser extends Plugin {
-   dependencies = [];
-
    async build(
       asset_server: Res<ResourceAssetServer>
    ): Promise<boolean> {

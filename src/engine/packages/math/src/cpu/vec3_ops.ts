@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -10,9 +10,9 @@
 
 import { EPSILON } from '@self/common';
 
-import type { Mat3 } from '@self/cpu/mat3';
-import type { Quat } from '@self/cpu/quat';
-import { Vec3 } from '@self/cpu/vec3';
+import type { Mat3Like } from '@self/cpu/mat3';
+import type { Vec3Like } from '@self/cpu/vec3';
+import type { QuatLike } from '@self/cpu/quat';
 
 /**
  * sets the components of a vec3 to the given values
@@ -24,15 +24,16 @@ import { Vec3 } from '@self/cpu/vec3';
  *
  * @returns `out`
  */
-export function set(
-   out: Vec3,
+export function set<T extends Vec3Like>(
+   out: T,
+   //
    x: number,
    y: number,
    z: number
-): Vec3 {
-   out.x = x;
-   out.y = y;
-   out.z = z;
+): T {
+   out[0] = x;
+   out[1] = y;
+   out[2] = z;
 
    return out;
 }
@@ -46,14 +47,15 @@ export function set(
  *
  * @returns `out`
  */
-export function add(
-   out: Vec3,
-   a: Vec3,
-   b: Vec3
-): Vec3 {
-   out.x = (a.x + b.x);
-   out.y = (a.y + b.y);
-   out.z = (a.z + b.z);
+export function add<T extends Vec3Like>(
+   out: T,
+   //
+   a: Vec3Like,
+   b: Vec3Like
+): T {
+   out[0] = (a[0] + b[0]);
+   out[1] = (a[1] + b[1]);
+   out[2] = (a[2] + b[2]);
 
    return out;
 }
@@ -67,14 +69,15 @@ export function add(
  *
  * @returns `out`
  */
-export function subtract(
-   out: Vec3,
-   a: Vec3,
-   b: Vec3
-): Vec3 {
-   out.x = (a.x - b.x);
-   out.y = (a.y - b.y);
-   out.z = (a.z - b.z);
+export function subtract<T extends Vec3Like>(
+   out: T,
+   //
+   a: Vec3Like,
+   b: Vec3Like
+): T {
+   out[0] = (a[0] - b[0]);
+   out[1] = (a[1] - b[1]);
+   out[2] = (a[2] - b[2]);
 
    return out;
 }
@@ -88,14 +91,15 @@ export function subtract(
  *
  * @returns `out`
  */
-export function multiply(
-   out: Vec3,
-   a: Vec3,
-   b: Vec3
-): Vec3 {
-   out.x = (a.x * b.x);
-   out.y = (a.y * b.y);
-   out.z = (a.z * b.z);
+export function multiply<T extends Vec3Like>(
+   out: T,
+   //
+   a: Vec3Like,
+   b: Vec3Like
+): T {
+   out[0] = (a[0] * b[0]);
+   out[1] = (a[1] * b[1]);
+   out[2] = (a[2] * b[2]);
 
    return out;
 }
@@ -109,14 +113,15 @@ export function multiply(
  *
  * @returns `out`
  */
-export function divide(
-   out: Vec3,
-   a: Vec3,
-   b: Vec3
-): Vec3 {
-   out.x = (a.x / b.x);
-   out.y = (a.y / b.y);
-   out.z = (a.z / b.z);
+export function divide<T extends Vec3Like>(
+   out: T,
+   //
+   a: Vec3Like,
+   b: Vec3Like
+): T {
+   out[0] = (a[0] / b[0]);
+   out[1] = (a[1] / b[1]);
+   out[2] = (a[2] / b[2]);
 
    return out;
 }
@@ -130,14 +135,15 @@ export function divide(
  *
  * @returns `out`
  */
-export function scale(
-   out: Vec3,
-   a: Vec3,
+export function scale<T extends Vec3Like>(
+   out: T,
+   //
+   a: Vec3Like,
    s: number
-): Vec3 {
-   out.x = (a.x * s);
-   out.y = (a.y * s);
-   out.z = (a.z * s);
+): T {
+   out[0] = (a[0] * s);
+   out[1] = (a[1] * s);
+   out[2] = (a[2] * s);
 
    return out;
 }
@@ -151,13 +157,13 @@ export function scale(
  * @returns dot product of a and b
  */
 export function dot(
-   a: Vec3,
-   b: Vec3
+   a: Vec3Like,
+   b: Vec3Like
 ): number {
    return (
-      a.x * b.x
-      + a.y * b.y
-      + a.z * b.z
+      a[0] * b[0]
+      + a[1] * b[1]
+      + a[2] * b[2]
    );
 }
 
@@ -170,22 +176,23 @@ export function dot(
  *
  * @returns `out`
  */
-export function cross(
-   out: Vec3,
-   a: Vec3,
-   b: Vec3
-): Vec3 {
-   const ax = a.x;
-   const ay = a.y;
-   const az = a.z;
+export function cross<T extends Vec3Like>(
+   out: T,
+   //
+   a: Vec3Like,
+   b: Vec3Like
+): T {
+   const ax = a[0];
+   const ay = a[1];
+   const az = a[2];
 
-   const bx = b.x;
-   const by = b.y;
-   const bz = b.z;
+   const bx = b[0];
+   const by = b[1];
+   const bz = b[2];
 
-   out.x = (ay * bz - az * by);
-   out.y = (az * bx - ax * bz);
-   out.z = (ax * by - ay * bx);
+   out[0] = (ay * bz - az * by);
+   out[1] = (az * bx - ax * bz);
+   out[2] = (ax * by - ay * bx);
 
    return out;
 }
@@ -198,11 +205,11 @@ export function cross(
  * @returns length of a
  */
 export function length(
-   a: Vec3
+   a: Vec3Like
 ): number {
-   const x = a.x;
-   const y = a.y;
-   const z = a.z;
+   const x = a[0];
+   const y = a[1];
+   const z = a[2];
 
    return Math.sqrt(
       x * x
@@ -219,11 +226,11 @@ export function length(
  * @returns squared length of a
  */
 export function length_sq(
-   a: Vec3
+   a: Vec3Like
 ): number {
-   const x = a.x;
-   const y = a.y;
-   const z = a.z;
+   const x = a[0];
+   const y = a[1];
+   const z = a[2];
 
    return (
       x * x
@@ -241,12 +248,12 @@ export function length_sq(
  * @returns distance between a and b
  */
 export function distance(
-   a: Vec3,
-   b: Vec3
+   a: Vec3Like,
+   b: Vec3Like
 ): number {
-   const x = b.x - a.x;
-   const y = b.y - a.y;
-   const z = b.z - a.z;
+   const x = b[0] - a[0];
+   const y = b[1] - a[1];
+   const z = b[2] - a[2];
 
    return Math.sqrt(
       x * x
@@ -264,12 +271,12 @@ export function distance(
  * @returns squared distance between a and b
  */
 export function distance_sq(
-   a: Vec3,
-   b: Vec3
+   a: Vec3Like,
+   b: Vec3Like
 ): number {
-   const x = b.x - a.x;
-   const y = b.y - a.y;
-   const z = b.z - a.z;
+   const x = b[0] - a[0];
+   const y = b[1] - a[1];
+   const z = b[2] - a[2];
 
    return x * x + y * y + z * z;
 }
@@ -282,18 +289,19 @@ export function distance_sq(
  *
  * @returns `out`
  */
-export function normalize(
-   out: Vec3,
-   a: Vec3
-): Vec3 {
+export function normalize<T extends Vec3Like>(
+   out: T,
+   //
+   a: Vec3Like
+): T {
    const len = length(a);
 
    if (len > 0) {
       const inv_len = 1 / len;
 
-      out.x = (a.x * inv_len);
-      out.y = (a.y * inv_len);
-      out.z = (a.z * inv_len);
+      out[0] = (a[0] * inv_len);
+      out[1] = (a[1] * inv_len);
+      out[2] = (a[2] * inv_len);
    }
 
    return out;
@@ -307,13 +315,14 @@ export function normalize(
  *
  * @returns `out`
  */
-export function negate(
-   out: Vec3,
-   a: Vec3
-): Vec3 {
-   out.x = -a.x;
-   out.y = -a.y;
-   out.z = -a.z;
+export function negate<T extends Vec3Like>(
+   out: T,
+   //
+   a: Vec3Like
+): T {
+   out[0] = -a[0];
+   out[1] = -a[1];
+   out[2] = -a[2];
 
    return out;
 }
@@ -326,13 +335,14 @@ export function negate(
  *
  * @returns `out`
  */
-export function copy(
-   out: Vec3,
-   a: Vec3
-): Vec3 {
-   out.x = a.x;
-   out.y = a.y;
-   out.z = a.z;
+export function copy<T extends Vec3Like>(
+   out: T,
+   //
+   a: Vec3Like
+): T {
+   out[0] = a[0];
+   out[1] = a[1];
+   out[2] = a[2];
 
    return out;
 }
@@ -346,13 +356,13 @@ export function copy(
  * @returns true if the vectors are approximately equal
  */
 export function equals_approximately(
-   a: Vec3,
-   b: Vec3
+   a: Vec3Like,
+   b: Vec3Like
 ): boolean {
    return (
-      Math.abs(a.x - b.x) <= EPSILON * Math.max(1.0, Math.abs(a.x), Math.abs(b.x))
-      && Math.abs(a.y - b.y) <= EPSILON * Math.max(1.0, Math.abs(a.y), Math.abs(b.y))
-      && Math.abs(a.z - b.z) <= EPSILON * Math.max(1.0, Math.abs(a.z), Math.abs(b.z))
+      Math.abs(a[0] - b[0]) <= EPSILON * Math.max(1.0, Math.abs(a[0]), Math.abs(b[0]))
+      && Math.abs(a[1] - b[1]) <= EPSILON * Math.max(1.0, Math.abs(a[1]), Math.abs(b[1]))
+      && Math.abs(a[2] - b[2]) <= EPSILON * Math.max(1.0, Math.abs(a[2]), Math.abs(b[2]))
    );
 }
 
@@ -365,13 +375,13 @@ export function equals_approximately(
  * @returns true if the vectors are equal
  */
 export function equals(
-   a: Vec3,
-   b: Vec3
+   a: Vec3Like,
+   b: Vec3Like
 ): boolean {
    return (
-      a.x === b.x
-      && a.y === b.y
-      && a.z === b.z
+      a[0] === b[0]
+      && a[1] === b[1]
+      && a[2] === b[2]
    );
 }
 
@@ -385,15 +395,60 @@ export function equals(
  *
  * @returns `out`
  */
-export function lerp(
-   out: Vec3,
-   a: Vec3,
-   b: Vec3,
+export function lerp<T extends Vec3Like>(
+   out: T,
+   //
+   a: Vec3Like,
+   b: Vec3Like,
    t: number
-): Vec3 {
-   out.x = (a.x + t * (b.x - a.x));
-   out.y = (a.y + t * (b.y - a.y));
-   out.z = (a.z + t * (b.z - a.z));
+): T {
+   out[0] = (a[0] + t * (b[0] - a[0]));
+   out[1] = (a[1] + t * (b[1] - a[1]));
+   out[2] = (a[2] + t * (b[2] - a[2]));
+
+   return out;
+}
+
+/**
+ * returns the component-wise minimum of two vectors
+ *
+ * @param out - the receiving vector
+ * @param a - the first operand
+ * @param b - the second operand
+ *
+ * @returns `out`
+ */
+export function min<T extends Vec3Like>(
+   out: T,
+   //
+   a: Vec3Like,
+   b: Vec3Like
+): T {
+   out[0] = Math.min(a[0], b[0]);
+   out[1] = Math.min(a[1], b[1]);
+   out[2] = Math.min(a[2], b[2]);
+
+   return out;
+}
+
+/**
+ * returns the component-wise maximum of two vectors
+ *
+ * @param out - the receiving vector
+ * @param a - the first operand
+ * @param b - the second operand
+ *
+ * @returns `out`
+ */
+export function max<T extends Vec3Like>(
+   out: T,
+   //
+   a: Vec3Like,
+   b: Vec3Like
+): T {
+   out[0] = Math.max(a[0], b[0]);
+   out[1] = Math.max(a[1], b[1]);
+   out[2] = Math.max(a[2], b[2]);
 
    return out;
 }
@@ -407,18 +462,19 @@ export function lerp(
  *
  * @returns `out`
  */
-export function transform_mat3(
-   out: Vec3,
-   v: Vec3,
-   m: Mat3
-): Vec3 {
-   const x = v.x;
-   const y = v.y;
-   const z = v.z;
+export function transform_mat3<T extends Vec3Like>(
+   out: T,
+   //
+   v: Vec3Like,
+   m: Mat3Like
+): T {
+   const x = v[0];
+   const y = v[1];
+   const z = v[2];
 
-   out.x = (x * m[0] + y * m[3] + z * m[6]);
-   out.y = (x * m[1] + y * m[4] + z * m[7]);
-   out.z = (x * m[2] + y * m[5] + z * m[8]);
+   out[0] = (x * m[0] + y * m[3] + z * m[6]);
+   out[1] = (x * m[1] + y * m[4] + z * m[7]);
+   out[2] = (x * m[2] + y * m[5] + z * m[8]);
 
    return out;
 }
@@ -432,20 +488,21 @@ export function transform_mat3(
  *
  * @returns `out`
  */
-export function transform_quat(
-   out: Vec3,
-   v: Vec3,
-   q: Quat
-): Vec3 {
+export function transform_quat<T extends Vec3Like>(
+   out: T,
+   //
+   v: Vec3Like,
+   q: QuatLike
+): T {
    // benchmarks: http://jsperf.com/quaternion-transform-vec3-implementations
-   const qx = q[0]!;
-   const qy = q[1]!;
-   const qz = q[2]!;
-   const qw = q[3]!;
+   const qx = q[0];
+   const qy = q[1];
+   const qz = q[2];
+   const qw = q[3];
 
-   const x = v.x
-   const y = v.y
-   const z = v.z;
+   const x = v[0];
+   const y = v[1];
+   const z = v[2];
 
    // var qvec = [qx, qy, qz];
    // var uv = vec3.cross([], qvec, a);
@@ -471,9 +528,9 @@ export function transform_quat(
    uuvz *= 2;
 
    // return vec3.add(out, a, vec3.add(out, uv, uuv));
-   out.x = (x + uvx + uuvx);
-   out.y = (y + uvy + uuvy);
-   out.z = (z + uvz + uuvz);
+   out[0] = (x + uvx + uuvx);
+   out[1] = (y + uvy + uuvy);
+   out[2] = (z + uvz + uuvz);
 
    return out;
 }

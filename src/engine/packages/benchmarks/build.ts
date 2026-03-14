@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,7 +8,7 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/benchmarks/build.ts
  */
 
-import { build_single } from '@eldritch-engine/builder/index';
+import { build_single } from '@eldritch-engine/builder-core/index';
 
 async function main() {
    console.info('\n--- building benchmark files ---');

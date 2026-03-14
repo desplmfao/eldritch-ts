@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -114,16 +114,30 @@ export type LogType =
 export type ValidLogsConsoleNamespace = 'debug' | 'info' | 'warn' | 'error';
 
 /**
+ * configuration options shared between the logger instance and individual log calls
+ * 
+ * @template T_COLOR_LIST - the type of the color list
+ */
+export interface LoggerSharedOptions<T_COLOR_LIST extends Record<ObjK, ColorEntry> = Record<ObjK, ColorEntry>> {
+   /** forces the underlying transport (like console) to use a specific method (e.g. 'error') regardless of the log type */
+   console_log_force?: ValidLogsConsoleNamespace;
+   /** custom color mappings for specific prefixes */
+   prefix_colors_append?: Map<string, AnsiColorStyleName | keyof T_COLOR_LIST | [number, number]>;
+   /** whether to include the [LEVEL] [namespace] prefix in the output */
+   use_prefix?: boolean;
+   /** whether to include the timestamp in the output */
+   have_time?: boolean;
+}
+
+/**
  * options for configuring a single log call's behavior and appearance
  *
  * @template T_COLOR_LIST - a type representing a record of custom color entries
  */
-export interface LogOptions<T_COLOR_LIST extends Record<ObjK, ColorEntry>> {
+export interface LogOptions<T_COLOR_LIST extends Record<ObjK, ColorEntry>> extends LoggerSharedOptions<T_COLOR_LIST> {
+   /** */
    log_method?: LogType;
-   console_log_force?: ValidLogsConsoleNamespace;
-   prefix_colors_append?: Map<string, AnsiColorStyleName | keyof T_COLOR_LIST | [number, number]>;
-   use_prefix?: boolean;
-   have_time?: boolean;
+   /** */
    namespace?: string;
 }
 
@@ -145,7 +159,7 @@ export interface ILogTransport {
 }
 
 /** options for configuring a logger instance */
-export interface LoggerOptions {
+export interface LoggerOptions extends LoggerSharedOptions {
    /** 1=trace, 2=debug, 3=info/success, 4=warn, 5=error/critical/assert */
    log_level: 1 | 2 | 3 | 4 | 5;
 

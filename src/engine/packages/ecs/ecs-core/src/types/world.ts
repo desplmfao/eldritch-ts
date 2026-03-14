@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,33 +8,61 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/ecs/ecs-core/src/types/world.ts
  */
 
-import type { Observer } from '@self/observer';
 import type { MasterScheduler } from '@self/scheduler_master';
 
-import type { IWorldStorageBackend } from '@self/types/world_storage_backend';
+import type { IWorldStorageBackend, IViewOptions, QueryRequest } from '@self/types/world_storage_backend';
 
 import type { IStorage } from '@self/types/storage';
-import type { Schedule } from '@self/types/schedule';
 import type { EntityId, EntitySpawnDefinition } from '@self/types/entity';
-import type { Event, EventArgs } from '@self/types/event';
 import type { Plugin, PluginConstructor } from '@self/types/plugin';
-import type { WorldEventHandler } from '@self/types/event_handler';
 import type { Component, ComponentConstructor, ComponentDependencies, ComponentDefinition } from '@self/types/component';
+import type { ResourceConstructor, ResourceDefinition } from '@self/types/resource';
+import type { IWorldHistory } from '@self/types/history';
+import type { Schedule, TickGroup } from '@self/types/schedule';
 
 export interface IWorld {
+   /**
+    * indicates whether the world has completed its initialization phase
+    * 
+    * systems should generally not check this, it is for the engine loop internals
+    *
+    * exposed for advanced use cases
+    */
    initialized: boolean;
 
+   /**
+    * a generator yielding new unique entity ids
+    * 
+    * primarily used internally by the storage backend
+    * 
+    * exposed for advanced use cases
+    */
    readonly id_generator: IterableIterator<EntityId>;
 
+   /**
+    * the master scheduler responsible for building system graphs and execution plans
+    */
    readonly master_scheduler: MasterScheduler;
+
+   /**
+    * map of all registered plugins, keyed by their constructor
+    */
    readonly plugins: Map<PluginConstructor, Plugin>;
-   readonly observer: Observer;
+
+   /**
+    * raw storage container for global resources
+    */
    readonly storage: IStorage;
 
+   /**
+    * the underlying storage backend handling entity composition
+    */
    readonly storage_backend: IWorldStorageBackend;
 
-   //
-   //
+   /**
+    * access to the component history api for time travel and rollback features
+    */
+   readonly history: IWorldHistory;
 
    /**
     * adds a plugin to the world
@@ -64,59 +92,47 @@ export interface IWorld {
       plugins: Plugin[]
    ): Promise<void>;
 
-   //
-   //
+   /**
+    * defers adding a resource until the next flush cycle
+    * 
+    * use this within systems to avoid modifying the world structure during iteration
+    *
+    * @param definition a tuple containing the Resource constructor and its initial values
+    */
+   resource_add_defer(definition: ResourceDefinition): void;
 
    /**
-    * subscribes an event handler instance to an event
+    * adds a resource immediately
+    * 
+    * **warning**: changing world structure during a system update can de-optimize queries
     *
-    * @template E - the type of the event to subscribe to
-    * 
-    * @param event the event to subscribe to
-    * @param handler_instance an instance of a class extending `WorldEventHandler<E>`
-    * 
-    * @returns a unique index for this subscription, used for unsubscribing
+    * @param definition a tuple containing the Resource constructor and its initial values
+    * @param options optional configuration for the addition
     */
-   subscribe<E extends Event>(
-      event: E,
-      handler_instance: WorldEventHandler<E>
-   ): Promise<number>;
+   resource_add_direct(definition: ResourceDefinition, options?: { skip_mutation?: boolean; }): void;
 
    /**
-    * unsubscribes a previously registered event handler using its subscription 
-    * 
-    * @template E - the type of the event the handler was subscribed to
+    * defers removing a resource until the next flush cycle
     *
-    * @param event the event the handler was subscribed to
-    * @param index the unique index returned by the `subscribe` method
+    * @param resource_ctor the constructor of the resource to remove
     */
-   unsubscribe<E extends Event>(
-      event: E,
-      index: number
-   ): Promise<void>;
+   resource_remove_defer(resource_ctor: ResourceConstructor): void;
 
    /**
-    * notifies all subscribed handlers for a given event, passing along event-specific arguments
-    * 
-    * @template E - the type of the event to notify
+    * removes a resource immediately
     *
-    * @param event the event identifier
-    * @param args the arguments specific to this event type
+    * @param resource_ctor the constructor of the resource to remove
     */
-   notify<E extends Event>(
-      event: E,
-      ...args: EventArgs[E]
-   ): Promise<void>;
-
-   //
-   //
+   resource_remove_direct(resource_ctor: ResourceConstructor): boolean;
 
    /**
     * defers spawning an entity and its entire hierarchy from a single recursive definition
     *
+    * the entity will be created at the end of the current schedule phase (during the next flush cycle)
+    *
     * @param definition a recursive `EntitySpawnDefinition` object describing the entity and its children
     */
-   entity_spawn_defer(definition: EntitySpawnDefinition): void;
+   entity_spawn_defer<T extends Component[]>(definition: EntitySpawnDefinition<T>): void;
 
    /**
     * **only call this during initialization schedules or outside the main game loop** 
@@ -129,23 +145,25 @@ export interface IWorld {
     * 
     * @returns the `EntityId` of the root entity spawned from the definition
     */
-   entity_spawn_direct(
-      definition: EntitySpawnDefinition,
+   entity_spawn_direct<T extends Component[]>(
+      definition: EntitySpawnDefinition<T>,
       parent_id?: EntityId
    ): Promise<EntityId>;
 
    /**
-    * creates an entity immediately, bypassing the command buffer
+    * creates an empty entity immediately, bypassing the command buffer
     *
     * updates the entity's archetype and notifies the 'entity_created' event
     * 
     * intended for setup phases or specific internal use cases. use `defer_create_entity` within systems
-    *
-    * use `defer_create_entity` within systems during updates
     */
    entity_create_direct(): Promise<EntityId>;
 
-   /** */
+   /**
+    * defers deleting an entity until the next flush cycle
+    * 
+    * @param entity the id of the entity to delete
+    */
    entity_delete_defer(
       entity: EntityId
    ): void;
@@ -187,22 +205,26 @@ export interface IWorld {
     * 
     * checks archetypes for efficiency
     *
-    * @param component_names - an array of component names required
+    * @param component_ctors - an array of component constructors required
     */
    entity_find_direct(
-      component_names: string[]
+      component_ctors: ComponentConstructor[]
    ): EntityId | undefined;
 
    /**
     * finds the ids of *all* entities that have *all* the specified components
     *
-    * @param component_names - an array of component names required
+    * @param component_ctors - an array of component constructors required
     */
    entity_find_multiple_direct(
-      component_names: string[]
+      component_ctors: ComponentConstructor[]
    ): Set<EntityId>;
 
-   /** */
+   /**
+    * checks if an entity id points to a currently valid, living entity
+    *
+    * @param entity_id - the id of the entity
+    */
    entity_is_alive(
       entity_id: EntityId
    ): boolean;
@@ -228,7 +250,7 @@ export interface IWorld {
    /**
     * sets the parent of an entity immediately, bypassing the command buffer
     * 
-    * adds/updates `ComponentChildOf` on the child. triggers events that cause `ComponentChildren` on parents to be updated automatically by event handlers
+    * adds/updates `ComponentChildOf` on the child, also triggers events that cause `ComponentChildren` on parents to be updated automatically by event handlers
     *
     * use deferred commands or manage relationships via component add/remove within systems
     * 
@@ -248,35 +270,41 @@ export interface IWorld {
     * @param options - optional filters for components that must be present (`with`) or must be absent (`without`)
     */
    entity_view(
-      options?: {
-         with?: string[];
-         without?: string[];
-      }
-   ): AsyncIterableIterator<EntityId>;
+      options?: IViewOptions
+   ): IterableIterator<EntityId>;
 
-   //
-   //
+   /** callback-based iteration for entity ids to avoid iterator allocation */
+   entity_each(
+      callback: (entity_id: EntityId) => void | boolean,
+      options?: IViewOptions
+   ): void;
+
+   /** asynchronous callback-based iteration for entity ids */
+   entity_each_async(
+      callback: (entity_id: EntityId) => Promise<void | boolean> | void | boolean,
+      options?: IViewOptions
+   ): Promise<void>;
 
    /**
     * checks if an entity has a specific component
     *
     * @param entity_id - the id of the entity
-    * @param component_name - the name of the component to check for
+    * @param component_ctor - the constructor of the component to check for
     */
    component_has(
       entity_id: EntityId,
-      component_name: string
+      component_ctor: ComponentConstructor
    ): boolean;
 
    /**
     * checks if an entity has a specific components
     *
     * @param entity_id - the id of the entity
-    * @param component_names - the names of the components to check for
+    * @param component_ctors - the constructors of the components to check for
     */
    component_has_multiple(
       entity_id: EntityId,
-      component_names: string[]
+      component_ctors: ComponentConstructor[]
    ): boolean[];
 
    /**
@@ -291,19 +319,6 @@ export interface IWorld {
       entity_id: EntityId,
       component_ctor: C
    ): InstanceType<C> | undefined;
-
-   /**
-    * retrieves a single component instance for a given entity, if it exists and the entity is alive
-    *
-    * @template C - the type of the component
-    *
-    * @param entity_id - the id of the entity
-    * @param component_name - the name of the component to retrieve
-    */
-   component_get_from_name<C extends Component>(
-      entity_id: EntityId,
-      component_name: string
-   ): C | undefined;
 
    /**
     * retrieves multiple specific component instances for a given entity
@@ -323,25 +338,16 @@ export interface IWorld {
       };
 
    /**
-    * retrieves multiple specific component instances for a given entity
-    *
-    * @template CC - a tuple of Component constructors
+    * defers adding multiple components to an entity until the next flush cycle
     * 
-    * @param entity_id - the id of the entity
-    * @param component_names - an array of component names to retrieve
-    * 
-    * @returns an array with the same length and order as the requested components, containing the component instance or nothing if the entity doesn't have it
+    * @param entity - the id of the entity to modify
+    * @param component_definitions - an array of [Constructor, InitialValues] tuples
     */
-   component_get_from_name_multiple<CC extends Component[]>(
-      entity_id: EntityId,
-      component_names: string[]
-   ): {
-         [K in keyof CC]: CC[K] | undefined
-      };
-
-   component_add_multiple_defer(
+   component_add_multiple_defer<T extends Component[]>(
       entity: EntityId,
-      component_definitions: ComponentDefinition[]
+      component_definitions: {
+         [K in keyof T]: ComponentDefinition<T[K]>
+      }
    ): void;
 
    /**
@@ -360,15 +366,22 @@ export interface IWorld {
     * 
     * @throws if dependency validation fails
     */
-   component_add_multiple_direct(
+   component_add_multiple_direct<T extends Component[]>(
       entity: EntityId,
-      component_definitions: ComponentDefinition[]
+      component_definitions: {
+         [K in keyof T]: ComponentDefinition<T[K]>
+      }
    ): Promise<boolean>;
 
-   /** */
+   /**
+    * defers removing multiple components from an entity until the next flush cycle
+    * 
+    * @param entity - the id of the entity to modify
+    * @param component_ctors - an array of Component constructors to remove
+    */
    component_remove_multiple_defer(
       entity: EntityId,
-      names: string[]
+      component_ctors: ComponentConstructor[]
    ): void;
 
    /**
@@ -382,29 +395,33 @@ export interface IWorld {
     * use `component_remove_multiple_defer` within systems during updates
     * 
     * @param entity - the target entity id
-    * @param component_names_to_remove - an array of component names to remove
+    * @param component_ctors_to_remove - an array of component constructors to remove
     * 
     * @throws if a remaining component depends on a component being removed
     */
    component_remove_multiple_direct(
       entity: EntityId,
-      component_names_to_remove: string[],
+      component_ctors_to_remove: ComponentConstructor[],
    ): Promise<boolean>;
 
-   /** */
+   /**
+    * verifies that all dependencies for a component are present on an entity
+    * 
+    * mostly used internally by the backend
+    */
    component_validate_dependencies(
-      final_names: Set<string>,
+      final_names: Set<number>,
       dependencies?: ComponentDependencies,
       entity_id?: EntityId
    ): void;
 
    /**
-    * checks if a component type (identified by its name) has been added to *any* active entity in the world
+    * checks if a component type has been added to *any* active entity in the world
     *
-    * @param name - the component name to check
+    * @param ctor - the component constructor to check
     */
    component_is_registered(
-      name: string
+      ctor: ComponentConstructor
    ): boolean;
 
    /**
@@ -427,16 +444,16 @@ export interface IWorld {
     *
     * @template CC - an array tuple type representing the required component names
     *
-    * @param component_names - an array of component names to query for
-    * @param options - optional filters for components that must also be present (`with`) or must be absent (`without`)
+    * @param components - an array of component constructors or QueryRequest objects
+    * @param options - optional filters:
+    *   - `with`: components that must be present
+    *   - `without`: components that must be absent
+    *   - `optional`: components that are in `component_names` but are not required for an entity to match. if missing, `undefined` is returned in the result tuple
     */
    component_view<CC extends ComponentConstructor[]>(
-      component_names: string[],
-      options?: {
-         with?: string[];
-         without?: string[];
-      }
-   ): AsyncIterableIterator<
+      components: (ComponentConstructor | QueryRequest)[],
+      options?: IViewOptions
+   ): IterableIterator<
       [
          EntityId,
          {
@@ -445,8 +462,65 @@ export interface IWorld {
       ]
    >;
 
-   //
-   //
+   /** callback-based iteration for component data to avoid iterator allocation */
+   component_each<CC extends ComponentConstructor[]>(
+      components: (ComponentConstructor | QueryRequest)[],
+      callback: (
+         entity_id: EntityId,
+         ...components: { [K in keyof CC]: InstanceType<CC[K]> }
+      ) => void | boolean,
+      options?: IViewOptions
+   ): void;
+
+   /** asynchronous callback-based iteration for component data */
+   component_each_async<CC extends ComponentConstructor[]>(
+      components: (ComponentConstructor | QueryRequest)[],
+      callback: (
+         entity_id: EntityId,
+         ...components: { [K in keyof CC]: InstanceType<CC[K]> }
+      ) => Promise<void | boolean> | void | boolean,
+      options?: IViewOptions
+   ): Promise<void>;
+
+   /**
+    * checks if the world is currently in the specified state
+    *
+    * @param state_id the unique identifier for the state machine
+    * @param value the numeric value of the state to check
+    */
+   state_in(state_id: number, value: number): boolean;
+
+   /**
+    * checks if the world just entered the specified state in the current tick
+    *
+    * @param state_id the unique identifier for the state machine
+    * @param value the numeric value of the state to check
+    */
+   state_just_entered(state_id: number, value: number): boolean;
+
+   /**
+    * checks if the world just exited the specified state in the current tick
+    *
+    * @param state_id the unique identifier for the state machine
+    * @param value the numeric value of the state to check
+    */
+   state_just_exited(state_id: number, value: number): boolean;
+
+   /**
+    * defers a state transition until the next flush cycle
+    *
+    * @param state_id the unique identifier for the state machine
+    * @param value the numeric value of the state to check
+    */
+   state_set_defer(state_id: number, value: number): void;
+
+   /**
+    * immediately transitions the world to a new state
+    *
+    * @param state_id the unique identifier for the state machine
+    * @param value the numeric value of the state to check
+    */
+   state_set_direct(state_id: number, value: number): void;
 
    /**
     * initializes the world and its systems
@@ -458,36 +532,60 @@ export interface IWorld {
    initialize(): Promise<boolean>;
 
    /**
+    * scans all registered systems for query injections and compiles their execution logic ahead of time
+    * 
+    * calling this after `initialize()` prevents jit compilation overhead during the first frame
+    */
+   prewarm_queries(): Promise<void>;
+
+   /**
+    * executes a sequence of systems or a specific update phase
+    *
+    * @param target - what to execute:
+    *   - `TickGroup.Fixed`: runs the entire fixed update cycle. uses internal fixed timestep (default)
+    *   - `TickGroup.Render`: runs the entire render update cycle. requires `delta_time`
+    *   - `TickGroup.Startup`: runs the entire startup cycle. mainly for internal use or testing
+    *   - `Schedule`: runs that specific schedule phase. requires `delta_time` for time-dependent phases
+    * 
+    * @param delta_time - optional time step in seconds. required for render loop or specific variable-time schedules
+    * @param real_delta_time - 
+    * 
+    * @example
+    * // run a single fixed tick
+    * await world.tick(); 
+    * 
+    * // run a single render frame with 16ms dt
+    * await world.tick(TickGroup.Render, 0.016);
+    */
+   tick(
+      target?: Schedule | TickGroup,
+      //
+      delta_time?: number,
+      real_delta_time?: number
+   ): Promise<void>;
+
+   /**
     * runs all systems registered for the given schedule
-    * 
-    * processes pending system additions/removals before execution
-    * 
-    * updates relevant delta time resources (`DELTA_TIME_LOGICAL` or `DELTA_TIME_RENDER`)
-    * 
-    * calls plugin lifecycle hooks (`pre_startup`, `post_startup`) if the schedule matches
     *
     * @param schedule - the schedule enum value to run
     * @param delta_time - the time elapsed since the last update for this schedule type (in seconds). defaults to -1 if not provided
+    * @param real_delta_time - 
     */
    update(
       schedule: Schedule,
-      delta_time?: number
+      //
+      delta_time?: number,
+      real_delta_time?: number
    ): Promise<void>;
 
-   /** runs the entire ecs loop */
+   /** runs the entire game loop */
    run(): Promise<void>;
 
-   /** stops the entire ecs loop */
+   /** stops the entire game loop */
    stop(): Promise<void>;
 
    /**
     * cleans up the world, its systems, and plugins
-    * 
-    * calls the `cleanup` method on all unique registered systems within each plugin's scheduler
-    * 
-    * calls the `remove` hook on all registered plugins
-    * 
-    * clears internal storage, observer subscriptions, and plugin registry
     */
    cleanup(): Promise<boolean>;
 }

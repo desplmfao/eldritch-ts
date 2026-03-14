@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -7,70 +7,6 @@
  *
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/shared/packages/utils/src/std/string.ts
  */
-
-export function generate_random_string<L extends number, CR extends [number, number][]>(
-   length: L,
-   character_ranges?: CR
-): string {
-   let result = '';
-
-   const default_ranges: [number, number][] = [[32, 126]];
-   const ranges = character_ranges || default_ranges;
-
-   for (let i = 0; i < length; i++) {
-      const [min, max] = ranges[Math.floor(Math.random() * ranges.length)] as CR[number];
-      const char_code = Math.floor(Math.random() * (max - min + 1)) + min;
-
-      result += String.fromCharCode(char_code);
-   }
-
-   return result;
-}
-
-export function starts_with(str: string, search: string): boolean {
-   if (search.length === 0 || search.length > str.length) {
-      return false;
-   }
-
-   for (let i = 0; i < search.length; i++) {
-      if (str[i] !== search[i]) {
-         return false;
-      }
-   }
-
-   return true;
-}
-
-export function ends_with(str: string, search: string): boolean {
-   if (search.length === 0 || search.length > str.length) {
-      return false;
-   }
-
-   for (let i = 0; i < search.length; i++) {
-      if (str[str.length - search.length + i] !== search[i]) {
-         return false;
-      }
-   }
-
-   return true;
-}
-
-export function capitalize(str: string): string {
-   if (str.length === 0) {
-      return str;
-   }
-
-   return str.charAt(0).toUpperCase() + str.slice(1);
-}
-
-export function truncate(str: string, length: number, suffix: string = '...'): string {
-   if (str.length <= length) {
-      return str;
-   }
-
-   return str.slice(0, length - suffix.length) + suffix;
-}
-
 
 /** options for replacing a range of lines */
 export interface ReplaceLineRangeOptions {
@@ -265,7 +201,10 @@ export function insert_lines_before(
  */
 export function insert_lines_after(
    content: string,
-   options: { after_line_number: number; content_to_insert: string }
+   options: {
+      after_line_number: number;
+      content_to_insert: string;
+   }
 ): string {
    const { after_line_number, content_to_insert } = options;
 
@@ -286,4 +225,201 @@ export function insert_lines_after(
       before_line_number: after_line_number + 1,
       content_to_insert,
    });
+}
+
+/**
+ * replaces a precise byte-range of content within a string
+ *
+ * @param content the source string
+ * @param start the 0-indexed start index (inclusive)
+ * @param end the 0-indexed end index (exclusive)
+ * @param replacement the string to insert
+ */
+export function replace_range(
+   content: string,
+   start: number,
+   end: number,
+   replacement: string
+): string {
+   return content.substring(0, start) + replacement + content.substring(end);
+}
+
+/** describes a single, character-index-based string transformation */
+export interface CodeTransformation {
+   /** the starting character index of the range to replace (inclusive) */
+   start: number;
+   /** the ending character index of the range to replace (exclusive) */
+   end: number;
+   /** the new text to insert in place of the specified range */
+   text: string;
+   /** */
+   anchor?: string;
+}
+
+/**
+ * applies a series of character-index-based transformations to a source string
+ *
+ * it processes transformations in reverse order to avoid index shifting issues,
+ * ensuring that all start/end indices remain valid throughout the process
+ *
+ * @param source the original source code string
+ * @param transformations an array of `CodeTransformation` objects to apply
+ *
+ * @returns the final, modified string
+ */
+export function apply_code_transformations_fast(
+   source: string,
+   transformations: CodeTransformation[]
+): string {
+   if (transformations.length === 0) {
+      return source;
+   }
+
+   const sorted = transformations.sort((a, b) => b.start - a.start);
+
+   let result = source;
+
+   for (const { start, end, text } of sorted) {
+      result = result.slice(0, start) + text + result.slice(end);
+   }
+
+   return result;
+}
+
+export function generate_random_string<L extends number, CR extends [number, number][]>(
+   length: L,
+   character_ranges?: CR
+): string {
+   let result = '';
+
+   const default_ranges: [number, number][] = [[32, 126]];
+   const ranges = character_ranges || default_ranges;
+
+   for (let i = 0; i < length; i++) {
+      const [min, max] = ranges[Math.floor(Math.random() * ranges.length)] as CR[number];
+      const char_code = Math.floor(Math.random() * (max - min + 1)) + min;
+
+      result += String.fromCharCode(char_code);
+   }
+
+   return result;
+}
+
+export function starts_with(
+   str: string,
+   search: string
+): boolean {
+   if (
+      search.length === 0
+      || search.length > str.length
+   ) {
+      return false;
+   }
+
+   for (let i = 0; i < search.length; i++) {
+      if (str[i] !== search[i]) {
+         return false;
+      }
+   }
+
+   return true;
+}
+
+export function ends_with(
+   str: string,
+   search: string
+): boolean {
+   if (
+      search.length === 0
+      || search.length > str.length
+   ) {
+      return false;
+   }
+
+   for (let i = 0; i < search.length; i++) {
+      if (str[str.length - search.length + i] !== search[i]) {
+         return false;
+      }
+   }
+
+   return true;
+}
+
+export function capitalize(str: string): string {
+   if (str.length === 0) {
+      return str;
+   }
+
+   return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+export function truncate(
+   str: string,
+   length: number,
+   suffix: string = '...'
+): string {
+   if (str.length <= length) {
+      return str;
+   }
+
+   return str.slice(0, length - suffix.length) + suffix;
+}
+
+/**
+ * applies code transformations where the start and end indices are utf-8 byte offsets, but the input content is a javascript string
+ *
+ * this function correctly handles the mismatch between js string indices (utf-16) and byte offsets (utf-8) by converting the source string to a buffer for processing.
+ *
+ * @param source the original source code string
+ * @param transformations an array of `CodeTransformation` objects where `start` and `end` are byte offsets
+ *
+ * @returns the modified string
+ */
+export function apply_code_transformations(
+   source: string,
+   transformations: CodeTransformation[]
+): string {
+   if (transformations.length === 0) {
+      return source;
+   }
+
+   const encoder = new TextEncoder();
+   const decoder = new TextDecoder();
+   const source_bytes = encoder.encode(source);
+
+   const sorted = [...transformations].sort((a, b) => b.start - a.start);
+
+   const chunks: Uint8Array[] = [];
+   let current_byte_index = 0;
+
+   sorted.sort((a, b) => a.start - b.start);
+
+   for (const { start, end, text } of sorted) {
+      if (start > current_byte_index) {
+         chunks.push(source_bytes.subarray(current_byte_index, start));
+      }
+
+      if (text.length > 0) {
+         chunks.push(encoder.encode(text));
+      }
+
+      current_byte_index = end;
+   }
+
+   if (current_byte_index < source_bytes.length) {
+      chunks.push(source_bytes.subarray(current_byte_index));
+   }
+
+   const total_length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+   const result_buffer = new Uint8Array(total_length);
+
+   let write_offset = 0;
+
+   for (const chunk of chunks) {
+      result_buffer.set(chunk, write_offset);
+
+      write_offset += chunk.length;
+   }
+
+   return decoder.decode(result_buffer);
 }

@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -11,7 +11,14 @@
 import type { ObjK } from '@eldritch-engine/type-utils';
 
 import { SparseSet } from '@self/std/sparse_set';
-import { DeepSet } from '@self/std/collections/deep_set';
+
+interface IterableCollection<T> {
+   size: number;
+   values(): IterableIterator<T>;
+   add(value: T): void;
+   constructor: new () => IterableCollection<T>;
+   [Symbol.toStringTag]?: string;
+}
 
 export function deep_clone<T>(object: T): T {
    if (
@@ -25,27 +32,19 @@ export function deep_clone<T>(object: T): T {
       'clone' in object
       && typeof object.clone === 'function'
    ) {
-      return object.clone();
+      return (object as any).clone();
    }
 
    if (
-      '$clone' in object
-      && typeof object.$clone === 'function'
-   ) {
-      return object.$clone();
-   }
-
-   // this is for guerrero native strategy compat - will not work with anything besides them, due to it assuming no constructor signature
-   if (
-      '$copy_from' in object
-      && typeof object.$copy_from === 'function'
+      'z_$copy_from' in object
+      && typeof object.z_$copy_from === 'function'
       && 'constructor' in object
       && typeof object.constructor === 'function'
    ) {
       const new_instance = new (object.constructor as new () => T)();
 
       // @ts-expect-error - guaranteed to exist due to the if checks
-      new_instance.$copy_from(object);
+      new_instance.z_$copy_from(object);
 
       return new_instance;
    }
@@ -68,22 +67,19 @@ export function deep_clone<T>(object: T): T {
       return cloned_map as T;
    }
 
-   if (object instanceof DeepSet) {
-      const cloned_set = new DeepSet();
-      for (const value of object.values()) {
-         cloned_set.add(deep_clone(value));
-      }
-      return cloned_set as T;
-   }
+   if (
+      // @ts-expect-error
+      object[Symbol.toStringTag] === 'DeepSet'
+      || object instanceof Set
+   ) {
+      const collection = object as unknown as IterableCollection<any>;
+      const cloned_set = new (collection.constructor)();
 
-   if (object instanceof Set) {
-      const cloned_set = new Set();
-
-      for (const value of object.values()) {
+      for (const value of collection.values()) {
          cloned_set.add(deep_clone(value));
       }
 
-      return cloned_set as T;
+      return cloned_set as unknown as T;
    }
 
    if (object instanceof SparseSet) {
@@ -94,6 +90,21 @@ export function deep_clone<T>(object: T): T {
 
    if (Array.isArray(object)) {
       return object.map(deep_clone) as T;
+   }
+
+   if (object instanceof ArrayBuffer) {
+      return object.slice(0) as T;
+   }
+
+   if (ArrayBuffer.isView(object)) {
+      if (object instanceof DataView) {
+         const new_buffer = object.buffer.slice(0);
+
+         return new DataView(new_buffer, object.byteOffset, object.byteLength) as T;
+      }
+
+      // @ts-expect-error
+      return new object.constructor(object) as T;
    }
 
    const cloned_object = Object.create(Object.getPrototypeOf(object));
@@ -120,9 +131,11 @@ export function shallow_clone<T>(object: T): T {
    if (Array.isArray(object)) {
       return [...object] as T;
    }
+
    if (object !== null && typeof object === 'object') {
       return { ...object } as T;
    }
+
    return object;
 }
 
@@ -138,6 +151,14 @@ export function deep_equal(a: unknown, b: unknown): boolean {
       || b == null
    ) {
       return false;
+   }
+
+   // fast path for objects with a custom equality method (guerrero types)
+   if (
+      'z_$equals' in a
+      && typeof (a as any).z_$equals === 'function'
+   ) {
+      return (a as any).z_$equals(b);
    }
 
    if (a instanceof Date && b instanceof Date) {
@@ -176,15 +197,29 @@ export function deep_equal(a: unknown, b: unknown): boolean {
       return true;
    }
 
-   if (a instanceof Set && b instanceof Set) {
-      if (a.size !== b.size) {
+   // check for DeepSet or Set
+   if (
+      (
+         (a as any)[Symbol.toStringTag] === 'DeepSet'
+         || a instanceof Set
+      )
+      &&
+      (
+         (b as any)[Symbol.toStringTag] === 'DeepSet'
+         || b instanceof Set
+      )
+   ) {
+      const set_a = a as unknown as IterableCollection<any>;
+      const set_b = b as unknown as IterableCollection<any>;
+
+      if (set_a.size !== set_b.size) {
          return false;
       }
 
-      for (const value_a of a) {
+      for (const value_a of set_a.values()) {
          let found = false;
 
-         for (const value_b of b) {
+         for (const value_b of set_b.values()) {
             if (deep_equal(value_a, value_b)) {
                found = true;
 
@@ -207,6 +242,29 @@ export function deep_equal(a: unknown, b: unknown): boolean {
 
       for (let i = 0; i < a.length; i++) {
          if (!deep_equal(a[i], b[i])) {
+            return false;
+         }
+      }
+
+      return true;
+   }
+
+   if (
+      ArrayBuffer.isView(a)
+      && ArrayBuffer.isView(b)
+   ) {
+      if (a.constructor !== b.constructor) {
+         return false;
+      }
+
+      if (a.byteLength !== b.byteLength) {
+         return false;
+      }
+
+      // @ts-expect-error
+      for (let i = 0; i < a.length; i++) {
+         // @ts-expect-error
+         if (a[i] !== b[i]) {
             return false;
          }
       }
@@ -359,8 +417,74 @@ export function deep_merge<T extends object>(
 }
 
 /**
+ * checks if the `actual` object contains all properties and values of the `expected` object
+ *
+ * this is a "subset" check, meaning `actual` can have extra properties not in `expected`
+ *
+ * supports a custom comparator for cases where special matching logic (like test matchers) is needed
+ *
+ * @param actual - the object being tested
+ * @param expected - the subset of properties that must exist and match
+ * @param custom_comparator - optional function to handle special equality checks (returns boolean or undefined to fall back)
+ */
+export function subset_equal(
+   actual: any,
+   expected: any,
+   custom_comparator?: (a: any, b: any) => boolean | undefined
+): boolean {
+   if (custom_comparator) {
+      const result = custom_comparator(actual, expected);
+
+      if (result != null) {
+         return result;
+      }
+   }
+
+   if (actual === expected) {
+      return true;
+   }
+
+   if (
+      typeof actual !== 'object'
+      || actual == null
+      || typeof expected !== 'object'
+      || expected == null
+   ) {
+      return deep_equal(actual, expected);
+   }
+
+   if (Array.isArray(expected)) {
+      if (!Array.isArray(actual)) {
+         return false;
+      }
+
+      return deep_equal(actual, expected);
+   }
+
+   const keys = Object.keys(expected);
+
+   for (const key of keys) {
+      if (!Object.prototype.hasOwnProperty.call(actual, key)) {
+         return false;
+      }
+
+      const actual_val = actual[key];
+      const expected_val = expected[key];
+
+      if (!subset_equal(actual_val, expected_val, custom_comparator)) {
+         return false;
+      }
+   }
+
+   return true;
+}
+
+/**
  * a function to safely get a nested property from an object using a dot-notation string
  */
 export function get_nested_property(obj: Record<ObjK, any>, path: string): any {
-   return path.split('.').reduce((acc, part) => acc && acc[part], obj);
+   return path
+      .split('.')
+      .reduce((acc, part) => acc
+         && acc[part], obj);
 }

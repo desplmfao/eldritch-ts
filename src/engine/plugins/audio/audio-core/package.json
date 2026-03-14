@@ -1,6 +1,6 @@
 {
    "name": "@eldritch-engine/plugin-audio-core",
-   "version": "0.1.0-pre.alpha.1",
+   "version": "0.1.0-pre.alpha.2",
    "description": "",
    "license": "MPL-2.0",
    "private": false,
@@ -24,15 +24,14 @@
       }
    },
    "dependencies": {
-      "@eldritch-engine/core-3d": "workspace:*",
       "@eldritch-engine/ecs-core": "workspace:*",
       "@eldritch-engine/guerrero-core": "workspace:*",
       "@eldritch-engine/math": "workspace:*",
+      "@eldritch-engine/plugin-core": "workspace:*",
       "@eldritch-engine/reflect": "workspace:*",
       "@eldritch-engine/type-utils": "workspace:*"
    },
    "devDependencies": {
-      "@eldritch-engine/tsconfig": "workspace:*",
-      "mitata": "^1.0.34"
+      "@eldritch-engine/tsconfig": "workspace:*"
    }
 }

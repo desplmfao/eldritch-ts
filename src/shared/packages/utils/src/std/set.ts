@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,16 +8,18 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/shared/packages/utils/src/std/set.ts
  */
 
-/** helper to compare component sets and find the single difference */
-export function set_find_difference(
-   set_a: Set<string>,
-   set_b: Set<string>
+import type { IGuerreroSet } from '@eldritch-engine/type-utils/guerrero/interfaces';
+
+/** helper to compare sets and find the single difference */
+export function set_find_difference<T>(
+   set_a: Set<T> | IGuerreroSet<T>,
+   set_b: Set<T> | IGuerreroSet<T>
 ): {
-   added_to_a: string | null,
-   added_to_b: string | null
+   added_to_a: T | null,
+   added_to_b: T | null
 } {
-   let added_to_a: string | null = null;
-   let added_to_b: string | null = null;
+   let added_to_a: T | null = null;
+   let added_to_b: T | null = null;
 
    let diff_count = 0;
 

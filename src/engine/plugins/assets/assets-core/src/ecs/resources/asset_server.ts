@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,7 +8,7 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/plugins/assets/assets-core/src/ecs/resources/asset_server.ts
  */
 
-import { default_logger } from '@eldritch-engine/logger/logger';
+import { default_logger } from '@eldritch-engine/logger-core/logger';
 
 import { Resource } from '@eldritch-engine/ecs-core/types/resource';
 
@@ -24,20 +24,20 @@ export interface AssetEntry {
 }
 
 export class ResourceAssetServer extends Resource {
-   #assets = new Map<AssetId, AssetEntry>();
-   #loaders: IAssetLoader[] = [];
-   #sources = new Map<string, IAssetSource[]>();
+   z_$assets = new Map<AssetId, AssetEntry>();
+   z_$loaders: IAssetLoader[] = [];
+   z_$sources = new Map<string, IAssetSource[]>();
 
    add_loader(loader: IAssetLoader): void {
-      this.#loaders.push(loader);
+      this.z_$loaders.push(loader);
    }
 
    add_source(source: IAssetSource): void {
-      if (!this.#sources.has(source.namespace)) {
-         this.#sources.set(source.namespace, []);
+      if (!this.z_$sources.has(source.namespace)) {
+         this.z_$sources.set(source.namespace, []);
       }
 
-      this.#sources.get(source.namespace)!.unshift(source);
+      this.z_$sources.get(source.namespace)!.unshift(source);
    }
 
    load<T extends Asset>(path: string): Handle<T> {
@@ -49,10 +49,10 @@ export class ResourceAssetServer extends Resource {
    }
 
    get<T extends Asset>(handle: Handle<T>): T | undefined {
-      return this.#assets.get(handle.id)?.asset as T | undefined;
+      return this.z_$assets.get(handle.id)?.asset as T | undefined;
    }
 
    get_load_state(handle: Handle<any>): LoadState | undefined {
-      return this.#assets.get(handle.id)?.state;
+      return this.z_$assets.get(handle.id)?.state;
    }
 }

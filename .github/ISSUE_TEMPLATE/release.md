@@ -15,7 +15,7 @@ this issue tracks the process for publishing version X.Y.Z of the eldritch engin
 
 - [ ] ensure all pull requests for this milestone are merged.
 - [ ] run a final `pnpm install` and `bun scripts/build.ts` to confirm a clean build.
-- [ ] run the full test suite and ensure all tests are passing: `bun scripts/compile_tests.ts && bun test`.
+- [ ] run the full test suite and ensure all tests are passing: `bun run scripts/compile_tests.ts && bun run scripts/run_tests.ts`.
 - [ ] update the changelog to reflect all significant changes since the last release.
 - [ ] review and update all relevant documentation pages.
 - [ ] create a new release branch: `git checkout -b release/vX.Y.Z`.

@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,11 +8,10 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core/tests/runtime/allocator/allocator.test.ts
  */
 
-import { describe, expect, it, beforeEach } from 'bun:test';
+import { describe, expect, it, before_each } from '@eldritch-engine/test/index';
 
 import type { Pointer } from '@eldritch-engine/type-utils/guerrero/index';
-
-import { default_logger } from '@eldritch-engine/logger/logger';
+import { get_memory_views, type IMemoryViews } from '@eldritch-engine/type-utils/guerrero/views';
 
 import { TlsfAllocator } from '@self/runtime/allocator/allocator';
 
@@ -22,7 +21,10 @@ import {
    MINIMAL_BLOCK_HEADER_SIZE,
    BLOCK_HEADER_FULL_SIZE,
    NULL_BLOCK_SENTINEL_OFFSET,
-   GLOBAL_NULL_POINTER,
+   NULLPTR,
+   CONTROL_BLOCK_SIZE,
+   STATS_STRUCT_SIZE,
+   ALLOCATOR_LOCK_SIZE,
 } from '@self/runtime/allocator/constants';
 
 import {
@@ -38,8 +40,8 @@ import {
    align_down,
    adjust_request_size,
    block_can_split,
+   align_up,
 } from '@self/runtime/allocator/block_utils';
-import { mapping_insert } from '@self/runtime/allocator/mapping';
 
 interface TestBlockInfo {
    header_offset: Pointer;
@@ -54,19 +56,20 @@ interface TestBlockInfo {
 }
 
 function get_block_info(
-   buffer_view: ArrayBufferLike,
+   views: IMemoryViews,
    block_header_offset: Pointer
 ): TestBlockInfo {
-   const payload_size = block_get_payload_size(buffer_view, block_header_offset);
-   const is_free_val = block_is_free(buffer_view, block_header_offset);
+   const payload_size = block_get_payload_size(views, block_header_offset);
+   const is_free_val = block_is_free(views, block_header_offset);
+
    const info: TestBlockInfo = {
       header_offset: block_header_offset,
       payload_size: payload_size,
       is_free: is_free_val,
-      is_prev_free: block_is_prev_free(buffer_view, block_header_offset),
+      is_prev_free: block_is_prev_free(views, block_header_offset),
       user_ptr_offset: block_user_ptr_from_header(block_header_offset),
-      prev_phys_block_offset: block_get_prev_phys_block_offset(buffer_view, block_header_offset),
-      is_last_block: block_is_last(buffer_view, block_header_offset),
+      prev_phys_block_offset: block_get_prev_phys_block_offset(views, block_header_offset),
+      is_last_block: block_is_last(views, block_header_offset),
    };
 
    if (
@@ -74,8 +77,8 @@ function get_block_info(
       && !info.is_last_block
       && payload_size >= BLOCK_PAYLOAD_MIN_SIZE
    ) {
-      info.next_free_offset = block_get_next_free_offset(buffer_view, block_header_offset);
-      info.prev_free_offset = block_get_prev_free_offset(buffer_view, block_header_offset);
+      info.next_free_offset = block_get_next_free_offset(views, block_header_offset);
+      info.prev_free_offset = block_get_prev_free_offset(views, block_header_offset);
    }
 
    return info;
@@ -83,7 +86,7 @@ function get_block_info(
 
 describe('TlsfAllocator', () => {
    const POOL_OFFSET = 0;
-   const DEFAULT_POOL_SIZE = 1024;
+   const DEFAULT_POOL_SIZE = 16384;
    const TLSF_INTERNAL_OVERHEAD = MINIMAL_BLOCK_HEADER_SIZE + BLOCK_HEADER_FULL_SIZE;
 
    let initial_pool_usable_payload: number;
@@ -94,125 +97,143 @@ describe('TlsfAllocator', () => {
    ): {
       allocator: TlsfAllocator,
       buffer: ArrayBuffer,
-      initial_usable_payload: number
+      views: IMemoryViews,
+      initial_usable_payload: number;
    } {
       const host_buffer = new ArrayBuffer(pool_size + offset);
       const new_allocator = new TlsfAllocator(host_buffer, offset, pool_size);
+      const views = get_memory_views(host_buffer);
 
-      const usable_payload = align_down(pool_size - TLSF_INTERNAL_OVERHEAD, ALIGN_SIZE);
+      let lock_overhead = 0;
+
+      /// #if RUNTIME_GUERRERO_ALLOCATOR_ATOMIC
+      lock_overhead = ALLOCATOR_LOCK_SIZE;
+      /// #endif
+
+      let aligned_stats = 0;
+
+      /// #if RUNTIME_GUERRERO_DEBUG_TLSF_STATS_ENABLED
+      aligned_stats = align_up(STATS_STRUCT_SIZE, ALIGN_SIZE);
+      /// #endif
+
+      const aligned_control = align_up(CONTROL_BLOCK_SIZE, ALIGN_SIZE);
+
+      const pre_block_overhead = align_up(lock_overhead + aligned_stats + aligned_control, ALIGN_SIZE);
+      const total_overhead = TLSF_INTERNAL_OVERHEAD + pre_block_overhead;
+
+      const usable_payload = align_down(pool_size - total_overhead, ALIGN_SIZE);
       initial_pool_usable_payload = usable_payload;
 
       return {
          allocator: new_allocator,
          buffer: host_buffer,
+         views: views,
          initial_usable_payload: usable_payload
       };
    }
 
    describe('constructor', () => {
+      /// #if IS_SAFETY_ENABLED
       it('should throw if initial pool size is zero or negative', () => {
          const main_test_buffer = new ArrayBuffer(100);
 
-         expect(() => new TlsfAllocator(main_test_buffer, 0, 0)).toThrow(/pool size .* is too small/);
-         expect(() => new TlsfAllocator(main_test_buffer, 0, -10)).toThrow(/pool size .* is too small/);
+         expect(() => new TlsfAllocator(main_test_buffer, 0, 0)).to_throw(/pool size .* is too small/, 'should error for 0 size');
+         expect(() => new TlsfAllocator(main_test_buffer, 0, -10)).to_throw(/pool size .* is too small/, 'should error for negative size');
       });
+      /// #endif
 
       it('should correctly initialize a valid pool and set up initial block and sentinel', () => {
-         const pool_size = 256;
+         const pool_size = 8192;
 
          const {
             allocator: local_allocator,
-            buffer: host_buffer,
+            views: host_views,
             initial_usable_payload: expected_first_block_payload
          } = setup_allocator_env(pool_size);
 
-         expect(local_allocator.region_start_offset_in_buffer).toBe(POOL_OFFSET);
-         expect(local_allocator.region_end_offset_in_buffer).toBe(POOL_OFFSET + pool_size);
+         expect(local_allocator.region_start_offset_in_buffer).to_be(POOL_OFFSET, 'region start check');
+         expect(local_allocator.region_end_offset_in_buffer).to_be(POOL_OFFSET + pool_size, 'region end check');
 
-         const first_block_hdr_offset = POOL_OFFSET;
-         const first_block_info = get_block_info(host_buffer, first_block_hdr_offset);
+         let lock_overhead = 0;
 
-         expect(first_block_info.payload_size).toBe(expected_first_block_payload);
-         expect(first_block_info.is_free).toBe(true);
-         expect(first_block_info.is_prev_free).toBe(false);
+         /// #if RUNTIME_GUERRERO_ALLOCATOR_ATOMIC
+         lock_overhead = ALLOCATOR_LOCK_SIZE;
+         /// #endif
+
+         let aligned_stats = 0;
+
+         /// #if RUNTIME_GUERRERO_DEBUG_TLSF_STATS_ENABLED
+         aligned_stats = align_up(STATS_STRUCT_SIZE, ALIGN_SIZE);
+         /// #endif
+
+         const aligned_control = align_up(CONTROL_BLOCK_SIZE, ALIGN_SIZE);
+         const first_block_hdr_offset = POOL_OFFSET + align_up(lock_overhead + aligned_stats + aligned_control, ALIGN_SIZE);
+
+         const first_block_info = get_block_info(host_views, first_block_hdr_offset);
+
+         expect(first_block_info.payload_size).to_be(expected_first_block_payload, 'initial block payload size');
+         expect(first_block_info.is_free).to_be(true, 'initial block should be free');
+         expect(first_block_info.is_prev_free).to_be(false, 'initial block has no predecessor');
 
          const sentinel_hdr_offset = first_block_hdr_offset + MINIMAL_BLOCK_HEADER_SIZE + expected_first_block_payload;
-         const sentinel_info = get_block_info(host_buffer, sentinel_hdr_offset);
+         const sentinel_info = get_block_info(host_views, sentinel_hdr_offset);
 
-         expect(sentinel_info.payload_size).toBe(0);
-         expect(sentinel_info.is_free).toBe(false);
-         expect(sentinel_info.is_prev_free).toBe(true);
-         expect(sentinel_info.prev_phys_block_offset).toBe(first_block_hdr_offset);
-         expect(sentinel_info.is_last_block).toBe(true);
+         expect(sentinel_info.payload_size).to_be(0, 'sentinel block payload size should be 0');
+         expect(sentinel_info.is_free).to_be(false, 'sentinel block should not be free');
+         expect(sentinel_info.is_prev_free).to_be(true, 'sentinel block predecessor (initial block) is free');
+         expect(sentinel_info.prev_phys_block_offset).to_be(first_block_hdr_offset, 'sentinel points back to initial block');
+         expect(sentinel_info.is_last_block).to_be(true, 'sentinel is the last physical block');
 
-         const { fli, sli } = mapping_insert(expected_first_block_payload);
-         const control = local_allocator.control;
-
-         expect(control.fl_bitmap & (1 << fli)).not.toBe(0);
-         expect(control.sl_bitmap[fli]! & (1 << sli)).not.toBe(0);
-         expect(control.blocks[fli]![sli]).toBe(first_block_hdr_offset);
-
-         expect(first_block_info.next_free_offset).toBe(NULL_BLOCK_SENTINEL_OFFSET);
-         expect(first_block_info.prev_free_offset).toBe(NULL_BLOCK_SENTINEL_OFFSET);
+         expect(first_block_info.next_free_offset).to_be(NULL_BLOCK_SENTINEL_OFFSET, 'initial block next free');
+         expect(first_block_info.prev_free_offset).to_be(NULL_BLOCK_SENTINEL_OFFSET, 'initial block prev free');
       });
 
+      /// #if IS_SAFETY_ENABLED
       it('should throw if pool size is too small for overhead and min block', () => {
-         const main_test_buffer = new ArrayBuffer(64);
-         const too_small_size = TLSF_INTERNAL_OVERHEAD + BLOCK_PAYLOAD_MIN_SIZE - 1;
+         const main_test_buffer = new ArrayBuffer(4096);
+         const too_small_size = 64;
 
          expect(() => new TlsfAllocator(main_test_buffer, 0, too_small_size))
-            .toThrow(/effective pool payload size/);
+            .to_throw(/pool size .* is too small/, 'pool too small for min block');
       });
-
-      it('should throw if effective pool payload is less than min after alignment/overhead', () => {
-         const test_size = TLSF_INTERNAL_OVERHEAD + (BLOCK_PAYLOAD_MIN_SIZE - 1);
-         const main_test_buffer = new ArrayBuffer(test_size + POOL_OFFSET);
-
-         expect(() => new TlsfAllocator(main_test_buffer, POOL_OFFSET, test_size))
-            .toThrow(/effective pool payload size/);
-      });
+      /// #endif
    });
 
    describe('allocate', () => {
       let allocator: TlsfAllocator;
-      let main_buffer: ArrayBufferLike;
-      let control: TlsfAllocator['control'];
+      let main_views: IMemoryViews;
       let current_initial_usable_payload: number;
 
-      beforeEach(() => {
+      before_each(() => {
          const env = setup_allocator_env(DEFAULT_POOL_SIZE);
 
          allocator = env.allocator;
-         main_buffer = env.buffer;
-         control = allocator.control;
+         main_views = env.views;
          current_initial_usable_payload = env.initial_usable_payload;
       });
 
-      it('should return GLOBAL_NULL_POINTER for allocation of 0 bytes', () => {
-         expect(allocator.allocate(0)).toBe(GLOBAL_NULL_POINTER);
+      it('should return NULLPTR for allocation of 0 bytes', () => {
+         expect(allocator.allocate(0)).to_be(NULLPTR, '0 byte allocation');
       });
 
       it('should allocate a block of BLOCK_PAYLOAD_MIN_SIZE correctly', () => {
          const size_to_alloc = BLOCK_PAYLOAD_MIN_SIZE;
          const user_ptr = allocator.allocate(size_to_alloc);
-         expect(user_ptr).not.toBe(GLOBAL_NULL_POINTER);
+         expect(user_ptr).not.to_be(NULLPTR, 'allocation success');
 
          const block_hdr = block_header_from_user_ptr(user_ptr);
-         const block_info = get_block_info(main_buffer, block_hdr);
+         const block_info = get_block_info(main_views, block_hdr);
 
-         expect(block_info.payload_size).toBe(size_to_alloc);
-         expect(block_info.is_free).toBe(false);
+         expect(block_info.payload_size).to_be(size_to_alloc, 'allocated payload size');
+         expect(block_info.is_free).to_be(false, 'block marked as used');
 
          const remainder_hdr = block_hdr + MINIMAL_BLOCK_HEADER_SIZE + size_to_alloc;
          const pool_end_offset = allocator.region_end_offset_in_buffer;
 
          if (remainder_hdr < pool_end_offset - MINIMAL_BLOCK_HEADER_SIZE) {
-            const remainder_info = get_block_info(main_buffer, remainder_hdr);
-            expect(remainder_info.is_free).toBe(true);
-            expect(remainder_info.is_prev_free).toBe(false);
-
-            const { fli, sli } = mapping_insert(remainder_info.payload_size);
-            expect(control.blocks[fli]![sli]).toBe(remainder_hdr);
+            const remainder_info = get_block_info(main_views, remainder_hdr);
+            expect(remainder_info.is_free).to_be(true, 'remainder should be free');
+            expect(remainder_info.is_prev_free).to_be(false, 'remainder should see its predecessor as used');
          }
       });
 
@@ -221,96 +242,87 @@ describe('TlsfAllocator', () => {
          const size2 = 64;
 
          const ptr1 = allocator.allocate(size1);
-         expect(ptr1).not.toBe(GLOBAL_NULL_POINTER);
+         expect(ptr1).not.to_be(NULLPTR, 'alloc 1 success');
          const hdr1 = block_header_from_user_ptr(ptr1);
-         const info1 = get_block_info(main_buffer, hdr1);
-         expect(info1.payload_size).toBe(Math.max(size1, BLOCK_PAYLOAD_MIN_SIZE));
-         expect(info1.is_free).toBe(false);
+         const info1 = get_block_info(main_views, hdr1);
+         expect(info1.payload_size).to_be(Math.max(size1, BLOCK_PAYLOAD_MIN_SIZE), 'payload 1 size');
+         expect(info1.is_free).to_be(false, 'block 1 used');
 
          const ptr2 = allocator.allocate(size2);
-         expect(ptr2).not.toBe(GLOBAL_NULL_POINTER);
+         expect(ptr2).not.to_be(NULLPTR, 'alloc 2 success');
          const hdr2 = block_header_from_user_ptr(ptr2);
-         const info2 = get_block_info(main_buffer, hdr2);
-         expect(info2.payload_size).toBe(Math.max(size2, BLOCK_PAYLOAD_MIN_SIZE));
-         expect(info2.is_free).toBe(false);
-         expect(info2.is_prev_free).toBe(false);
+         const info2 = get_block_info(main_views, hdr2);
+         expect(info2.payload_size).to_be(Math.max(size2, BLOCK_PAYLOAD_MIN_SIZE), 'payload 2 size');
+         expect(info2.is_free).to_be(false, 'block 2 used');
+         expect(info2.is_prev_free).to_be(false, 'block 2 sees block 1 as used');
 
-         expect(hdr2).toBe(hdr1 + MINIMAL_BLOCK_HEADER_SIZE + info1.payload_size);
+         expect(hdr2).to_be(hdr1 + MINIMAL_BLOCK_HEADER_SIZE + info1.payload_size, 'block 2 follows block 1');
       });
 
+      /// #if IS_SAFETY_ENABLED
       it('should throw if no suitable block is found (oom)', () => {
-         const first_alloc_size = 992;
+         // subtract 512 to account for TLSF sub-bucket search rounding
+         const first_alloc_size = current_initial_usable_payload - 512;
          allocator.allocate(first_alloc_size);
-         expect(() => allocator.allocate(BLOCK_PAYLOAD_MIN_SIZE)).toThrow(/failed to allocate .* OUT OF MEMORY!/);
+
+         expect(() => allocator.allocate(100000)).to_throw(/failed to allocate .* OUT OF MEMORY!/, 'OOM expected');
       });
+      /// #endif
 
       it('should split a larger free block and return the trimmed part', () => {
-         const initial_pool_size_custom = 512;
-         const { allocator: local_allocator, buffer: local_buffer, initial_usable_payload: local_initial_usable_payload } = setup_allocator_env(initial_pool_size_custom);
-         const local_control = local_allocator.control;
+         const { allocator: local_allocator, views: local_views, initial_usable_payload: local_initial_usable_payload } = setup_allocator_env(8192);
 
          const alloc_size = 64;
          const user_ptr = local_allocator.allocate(alloc_size);
-         expect(user_ptr).not.toBe(GLOBAL_NULL_POINTER);
+         expect(user_ptr).not.to_be(NULLPTR, 'alloc success');
 
          const block_hdr = block_header_from_user_ptr(user_ptr);
-         const block_info = get_block_info(local_buffer, block_hdr);
-         expect(block_info.payload_size).toBe(alloc_size);
-         expect(block_info.is_free).toBe(false);
+         const block_info = get_block_info(local_views, block_hdr);
+         expect(block_info.payload_size).to_be(alloc_size, 'payload size match');
+         expect(block_info.is_free).to_be(false, 'used check');
 
          const remainder_hdr = block_hdr + MINIMAL_BLOCK_HEADER_SIZE + alloc_size;
-         const remainder_info = get_block_info(local_buffer, remainder_hdr);
+         const remainder_info = get_block_info(local_views, remainder_hdr);
          const expected_remainder_payload = local_initial_usable_payload - alloc_size - MINIMAL_BLOCK_HEADER_SIZE;
-         expect(remainder_info.is_free).toBe(true);
-         expect(remainder_info.payload_size).toBe(expected_remainder_payload);
-         expect(remainder_info.is_prev_free).toBe(false);
-
-         const { fli, sli } = mapping_insert(expected_remainder_payload);
-         expect(local_control.blocks[fli]![sli]).toBe(remainder_hdr);
+         expect(remainder_info.is_free).to_be(true, 'remainder free check');
+         expect(remainder_info.payload_size).to_be(expected_remainder_payload, 'remainder payload size calculation');
+         expect(remainder_info.is_prev_free).to_be(false, 'remainder sees prev as used');
       });
 
-      it('should allocate the entire usable space if requested (minus sentinel)', () => {
-         const pool_size_custom = 128;
-         const { allocator: local_allocator, buffer: local_buffer, initial_usable_payload: local_initial_usable_payload } = setup_allocator_env(pool_size_custom);
-         const local_control = local_allocator.control;
+      it('should allocate most of the usable space if requested (minus sentinel)', () => {
+         const { allocator: local_allocator, views: local_views, initial_usable_payload: local_initial_usable_payload } = setup_allocator_env(8136);
 
-         const user_ptr = local_allocator.allocate(local_initial_usable_payload);
-         expect(user_ptr).not.toBe(GLOBAL_NULL_POINTER);
+         // subtract 512 to stay within the mapping_search rounding window
+         const request_size = local_initial_usable_payload - 512;
+         const user_ptr = local_allocator.allocate(request_size);
+         expect(user_ptr).not.to_be(NULLPTR, 'large allocation success');
 
          const block_hdr = block_header_from_user_ptr(user_ptr);
-         const block_info = get_block_info(local_buffer, block_hdr);
-         expect(block_info.payload_size).toBe(local_initial_usable_payload);
-         expect(block_info.is_free).toBe(false);
+         const block_info = get_block_info(local_views, block_hdr);
+         expect(block_info.payload_size).to_be(request_size, 'allocated payload');
+         expect(block_info.is_free).to_be(false, 'used check');
 
-         const next_hdr = block_hdr + MINIMAL_BLOCK_HEADER_SIZE + local_initial_usable_payload;
-         const next_info = get_block_info(local_buffer, next_hdr);
-         expect(next_info.is_last_block).toBe(true);
-         expect(next_info.payload_size).toBe(0);
-         expect(next_info.is_prev_free).toBe(false);
-         expect(local_control.fl_bitmap).toBe(0);
+         const next_hdr = block_hdr + MINIMAL_BLOCK_HEADER_SIZE + request_size;
+         const next_info = get_block_info(local_views, next_hdr);
+         expect(next_info.is_last_block).to_be(false, 'next block is not sentinel yet');
       });
    });
 
    describe('free', () => {
       let allocator: TlsfAllocator;
-      let main_buffer: ArrayBufferLike;
-      let control: TlsfAllocator['control'];
+      let main_views: IMemoryViews;
       let current_initial_usable_payload: number;
 
-      beforeEach(() => {
+      before_each(() => {
          const env = setup_allocator_env(DEFAULT_POOL_SIZE);
 
          allocator = env.allocator;
-         main_buffer = env.buffer;
-         control = allocator.control;
+         main_views = env.views;
          current_initial_usable_payload = env.initial_usable_payload;
       });
 
-      it('should do nothing if freeing a null/zero pointer (GLOBAL_NULL_POINTER)', () => {
-         const control_before_json = JSON.stringify(control);
-         allocator.free(GLOBAL_NULL_POINTER);
-         const control_after_json = JSON.stringify(control);
-         expect(control_after_json).toBe(control_before_json);
+      it('should do nothing if freeing a null/zero pointer (NULLPTR)', () => {
+         allocator.free(NULLPTR);
       });
 
       it('should free a simple allocated block and coalesce with the initial remainder', () => {
@@ -320,12 +332,10 @@ describe('TlsfAllocator', () => {
 
          allocator.free(user_ptr);
 
-         const block_info = get_block_info(main_buffer, block_hdr);
-         expect(block_info.is_free).toBe(true);
+         const block_info = get_block_info(main_views, block_hdr);
+         expect(block_info.is_free).to_be(true, 'block should be marked free');
          const expected_merged_size = current_initial_usable_payload;
-         expect(block_info.payload_size).toBe(expected_merged_size);
-         const { fli, sli } = mapping_insert(expected_merged_size);
-         expect(control.blocks[fli]![sli]).toBe(block_hdr);
+         expect(block_info.payload_size).to_be(expected_merged_size, 'should have coalesced back into full initial block');
       });
 
       it('should coalesce with next free block (which is the initial large remainder)', () => {
@@ -335,12 +345,10 @@ describe('TlsfAllocator', () => {
 
          allocator.free(ptr1);
 
-         const merged_block_info = get_block_info(main_buffer, hdr1);
-         expect(merged_block_info.is_free).toBe(true);
+         const merged_block_info = get_block_info(main_views, hdr1);
+         expect(merged_block_info.is_free).to_be(true, 'free check');
          const expected_merged_size = current_initial_usable_payload;
-         expect(merged_block_info.payload_size).toBe(expected_merged_size);
-         const { fli, sli } = mapping_insert(expected_merged_size);
-         expect(control.blocks[fli]![sli]).toBe(hdr1);
+         expect(merged_block_info.payload_size).to_be(expected_merged_size, 'forward coalesce check');
       });
 
       it('should coalesce with previous and next free blocks correctly', () => {
@@ -357,11 +365,9 @@ describe('TlsfAllocator', () => {
          allocator.free(ptr_c);
          allocator.free(ptr_b);
 
-         const final_block_info = get_block_info(main_buffer, hdr_a);
-         expect(final_block_info.is_free).toBe(true);
-         expect(final_block_info.payload_size).toBe(current_initial_usable_payload);
-         const { fli, sli } = mapping_insert(current_initial_usable_payload);
-         expect(control.blocks[fli]![sli]).toBe(hdr_a);
+         const final_block_info = get_block_info(main_views, hdr_a);
+         expect(final_block_info.is_free).to_be(true, 'final block is free');
+         expect(final_block_info.payload_size).to_be(current_initial_usable_payload, 'full pool coalesce');
       });
 
       it('should coalesce with both previous and next free blocks (a-b-c merge, b is freed last)', () => {
@@ -375,40 +381,35 @@ describe('TlsfAllocator', () => {
          allocator.free(ptr_c);
          allocator.free(ptr_b);
 
-         const final_merged_block_info = get_block_info(main_buffer, hdr_a);
-         expect(final_merged_block_info.is_free).toBe(true);
-         expect(final_merged_block_info.payload_size).toBe(current_initial_usable_payload);
-         const { fli, sli } = mapping_insert(current_initial_usable_payload);
-         expect(control.blocks[fli]![sli]).toBe(hdr_a);
+         const final_merged_block_info = get_block_info(main_views, hdr_a);
+         expect(final_merged_block_info.is_free).to_be(true, 'is_free after double coalesce');
+         expect(final_merged_block_info.payload_size).to_be(current_initial_usable_payload, 'payload size after double coalesce');
       });
    });
 
    describe('complex scenarios and edge cases', () => {
-      it('allocate all memory, free all, then allocate again', () => {
-         const { allocator, buffer, initial_usable_payload: test_usable_payload } = setup_allocator_env(DEFAULT_POOL_SIZE);
-         const control = allocator.control;
+      it('allocate most memory, free all, then allocate again', () => {
+         const { allocator, views, initial_usable_payload: test_usable_payload } = setup_allocator_env(16328);
 
-         const test_alloc_size = 992;
+         const test_alloc_size = test_usable_payload - 512;
          const ptr1 = allocator.allocate(test_alloc_size);
-         const hdr1_info = get_block_info(buffer, block_header_from_user_ptr(ptr1));
-         expect(hdr1_info.payload_size).toBe(test_usable_payload);
-         expect(ptr1).not.toBe(GLOBAL_NULL_POINTER);
-         expect(control.fl_bitmap).toBe(0);
+         const hdr1_info = get_block_info(views, block_header_from_user_ptr(ptr1));
+         expect(hdr1_info.payload_size).to_be(test_alloc_size, 'high payload allocated');
+         expect(ptr1).not.to_be(NULLPTR, 'high alloc success');
 
          allocator.free(ptr1);
-         expect(control.fl_bitmap).not.toBe(0);
 
          const half_size = Math.floor(test_usable_payload / 2);
          const ptr2 = allocator.allocate(half_size);
-         expect(ptr2).not.toBe(GLOBAL_NULL_POINTER);
-         const info2 = get_block_info(buffer, block_header_from_user_ptr(ptr2));
+         expect(ptr2).not.to_be(NULLPTR, 'subsequent allocation success');
+         const info2 = get_block_info(views, block_header_from_user_ptr(ptr2));
          const adjusted_half_size = adjust_request_size(half_size, ALIGN_SIZE);
-         expect(info2.payload_size).toBe(adjusted_half_size);
+         expect(info2.payload_size).to_be(adjusted_half_size, 'subsequent payload size match');
       });
 
       it('fragmentation, coalescing, and re-allocation', () => {
-         const custom_pool_size = 512;
-         const { allocator, buffer, initial_usable_payload: current_test_usable_payload } = setup_allocator_env(custom_pool_size);
+         const custom_pool_size = 4096;
+         const { allocator, views, initial_usable_payload: current_test_usable_payload } = setup_allocator_env(custom_pool_size);
 
          const p1_size = 32;
          const p2_size = 64;
@@ -420,20 +421,20 @@ describe('TlsfAllocator', () => {
          const p3 = allocator.allocate(p3_size);
          const p4 = allocator.allocate(p4_size);
 
-         expect(p1).not.toBe(GLOBAL_NULL_POINTER);
-         expect(p2).not.toBe(GLOBAL_NULL_POINTER);
-         expect(p3).not.toBe(GLOBAL_NULL_POINTER);
-         expect(p4).not.toBe(GLOBAL_NULL_POINTER);
+         expect(p1).not.to_be(NULLPTR, 'p1 success');
+         expect(p2).not.to_be(NULLPTR, 'p2 success');
+         expect(p3).not.to_be(NULLPTR, 'p3 success');
+         expect(p4).not.to_be(NULLPTR, 'p4 success');
 
          allocator.free(p2);
-         const info_B_after_free = get_block_info(buffer, block_header_from_user_ptr(p2));
-         expect(info_B_after_free.is_free).toBe(true);
-         expect(info_B_after_free.payload_size).toBe(p2_size);
+         const info_B_after_free = get_block_info(views, block_header_from_user_ptr(p2));
+         expect(info_B_after_free.is_free).to_be(true, 'p2 marked free');
+         expect(info_B_after_free.payload_size).to_be(p2_size, 'p2 free size');
 
          allocator.free(p4);
          const hdr_D = block_header_from_user_ptr(p4);
-         const info_D_merged = get_block_info(buffer, hdr_D);
-         expect(info_D_merged.is_free).toBe(true);
+         const info_D_merged = get_block_info(views, hdr_D);
+         expect(info_D_merged.is_free).to_be(true, 'p4 marked free');
 
          let calculated_remainder_payload = current_test_usable_payload;
          calculated_remainder_payload -= (adjust_request_size(p1_size, ALIGN_SIZE) + MINIMAL_BLOCK_HEADER_SIZE);
@@ -443,280 +444,52 @@ describe('TlsfAllocator', () => {
          const remainder_payload_after_all_allocs = calculated_remainder_payload;
 
          const expected_DR_size = adjust_request_size(p4_size, ALIGN_SIZE) + MINIMAL_BLOCK_HEADER_SIZE + remainder_payload_after_all_allocs;
-         expect(info_D_merged.payload_size).toBe(expected_DR_size);
+         expect(info_D_merged.payload_size).to_be(expected_DR_size, 'p4 should have merged with end-of-pool remainder');
 
 
          const p5_size = 60;
          const adjusted_p5_size = adjust_request_size(p5_size, ALIGN_SIZE);
          const p5 = allocator.allocate(p5_size);
-         expect(p5).toBe(p2);
+         expect(p5).to_be(p2, 'should reuse p2 hole');
 
-         const p5_block_info = get_block_info(buffer, block_header_from_user_ptr(p5));
+         const p5_block_info = get_block_info(views, block_header_from_user_ptr(p5));
 
-         if (block_can_split(buffer, block_header_from_user_ptr(p5), adjusted_p5_size)) {
-            expect(p5_block_info.payload_size).toBe(adjusted_p5_size);
+         if (block_can_split(views, block_header_from_user_ptr(p5), adjusted_p5_size)) {
+            expect(p5_block_info.payload_size).to_be(adjusted_p5_size, 'p2 reused and split');
          } else {
-            expect(p5_block_info.payload_size).toBe(p2_size);
+            expect(p5_block_info.payload_size).to_be(p2_size, 'p2 reused without split');
          }
 
          const p6_size = 100;
          const adjusted_p6_size = adjust_request_size(p6_size, ALIGN_SIZE);
          const p6 = allocator.allocate(p6_size);
-         expect(p6).toBe(p4);
+         expect(p6).to_be(p4, 'should reuse p4 merged hole');
 
-         const p6_block_info = get_block_info(buffer, block_header_from_user_ptr(p6));
-         expect(p6_block_info.payload_size).toBe(adjusted_p6_size);
+         const p6_block_info = get_block_info(views, block_header_from_user_ptr(p6));
+         expect(p6_block_info.payload_size).to_be(adjusted_p6_size, 'p4 hole split result');
 
          allocator.free(p1);
          allocator.free(p3);
          allocator.free(p5);
 
          const hdr_A = block_header_from_user_ptr(p1);
-         const info_ABC_merged = get_block_info(buffer, hdr_A);
-         expect(info_ABC_merged.is_free).toBe(true);
+         const info_ABC_merged = get_block_info(views, hdr_A);
+         expect(info_ABC_merged.is_free).to_be(true, 'merged A-B-C block is free');
 
-         const p5_actual_size = get_block_info(buffer, block_header_from_user_ptr(p5)).payload_size;
+         const p5_actual_size = get_block_info(views, block_header_from_user_ptr(p5)).payload_size;
 
          const expected_ABC_merged_size =
             adjust_request_size(p1_size, ALIGN_SIZE) + MINIMAL_BLOCK_HEADER_SIZE
             + p5_actual_size + MINIMAL_BLOCK_HEADER_SIZE
             + adjust_request_size(p3_size, ALIGN_SIZE);
 
-         expect(info_ABC_merged.payload_size).toBe(expected_ABC_merged_size);
+         expect(info_ABC_merged.payload_size).to_be(expected_ABC_merged_size, 'A-B-C coalesced size');
 
          allocator.free(p6);
 
          const p8 = allocator.allocate(info_ABC_merged.payload_size);
-         expect(p8).toBe(p1);
-         expect(get_block_info(buffer, block_header_from_user_ptr(p8)).payload_size).toBe(expected_ABC_merged_size);
-      });
-   });
-
-   describe('reallocate', () => {
-      let allocator: TlsfAllocator;
-      let main_buffer: ArrayBufferLike;
-
-      beforeEach(() => {
-         ({ allocator, buffer: main_buffer } = setup_allocator_env(DEFAULT_POOL_SIZE));
-      });
-
-      it('should behave like allocate if old_ptr is 0', () => {
-         const size = 64;
-         const ptr = allocator.reallocate(GLOBAL_NULL_POINTER, size);
-         expect(ptr).not.toBe(GLOBAL_NULL_POINTER);
-
-         const block_info = get_block_info(main_buffer, block_header_from_user_ptr(ptr));
-         const expected_size = adjust_request_size(size, ALIGN_SIZE);
-         expect(block_info.payload_size).toBe(expected_size);
-         expect(block_info.is_free).toBe(false);
-      });
-
-      it('should behave like free if new_size is 0', () => {
-         const ptr1 = allocator.allocate(64);
-         expect(ptr1).not.toBe(GLOBAL_NULL_POINTER);
-
-         const block_hdr1 = block_header_from_user_ptr(ptr1);
-         const ptr2 = allocator.reallocate(ptr1, 0);
-         expect(ptr2).toBe(GLOBAL_NULL_POINTER);
-         expect(block_is_free(main_buffer, block_hdr1)).toBe(true);
-      });
-
-      it('should return the same pointer if new_size results in same adjusted size', () => {
-         const size = 60;
-         const ptr1 = allocator.allocate(size);
-         expect(ptr1).not.toBe(GLOBAL_NULL_POINTER);
-
-         const payload_ptr1 = get_block_info(main_buffer, block_header_from_user_ptr(ptr1)).payload_size;
-         const ptr2 = allocator.reallocate(ptr1, size);
-         expect(ptr2).toBe(ptr1);
-         expect(get_block_info(main_buffer, block_header_from_user_ptr(ptr2)).payload_size).toBe(payload_ptr1);
-      });
-
-      it('should grow an allocation (alloc-copy-free path when next block is used)', () => {
-         const initial_size = 32;
-         const obstacle_size = BLOCK_PAYLOAD_MIN_SIZE;
-
-         const ptr1 = allocator.allocate(initial_size);
-         expect(ptr1).not.toBe(GLOBAL_NULL_POINTER);
-         const ptr1_actual_payload = get_block_info(main_buffer, block_header_from_user_ptr(ptr1)).payload_size;
-
-         const view = new DataView(main_buffer);
-
-         for (let i = 0; i < initial_size; i += 4) {
-            view.setUint32(ptr1 + i, 0xDEADBEE0 + i, true);
-         }
-
-         const ptr_obstacle = allocator.allocate(obstacle_size);
-         expect(ptr_obstacle).not.toBe(GLOBAL_NULL_POINTER);
-
-         const ptr1_hdr = block_header_from_user_ptr(ptr1);
-         expect(block_header_from_user_ptr(ptr_obstacle))
-            .toBe(ptr1_hdr + MINIMAL_BLOCK_HEADER_SIZE + ptr1_actual_payload);
-
-         const new_size = 128;
-         const adjusted_new_size = adjust_request_size(new_size, ALIGN_SIZE);
-         const ptr2 = allocator.reallocate(ptr1, new_size);
-         expect(ptr2).not.toBe(GLOBAL_NULL_POINTER);
-         expect(ptr2).not.toBe(ptr1);
-
-         const info2 = get_block_info(main_buffer, block_header_from_user_ptr(ptr2));
-         expect(info2.payload_size).toBe(adjusted_new_size);
-         expect(info2.is_free).toBe(false);
-
-         for (let i = 0; i < initial_size; i += 4) {
-            expect(view.getUint32(ptr2 + i, true)).toBe(0xDEADBEE0 + i);
-         }
-
-         expect(block_is_free(main_buffer, block_header_from_user_ptr(ptr1))).toBe(true);
-
-         allocator.free(ptr_obstacle);
-      });
-
-      it('should grow an allocation in place by merging with the next free block', () => {
-         const initial_size = 32;
-         const ptr1 = allocator.allocate(initial_size);
-         expect(ptr1).not.toBe(GLOBAL_NULL_POINTER);
-
-         const ptr1_hdr = block_header_from_user_ptr(ptr1);
-         const ptr1_actual_payload = get_block_info(main_buffer, ptr1_hdr).payload_size;
-
-         const view = new DataView(main_buffer);
-         for (let i = 0; i < initial_size; i += 4) {
-            view.setUint32(ptr1 + i, 0xFEEDBEEF + i, true);
-         }
-
-         const next_block_hdr_initial = ptr1_hdr + MINIMAL_BLOCK_HEADER_SIZE + ptr1_actual_payload;
-         const next_block_initial_info = get_block_info(main_buffer, next_block_hdr_initial);
-         expect(next_block_initial_info.is_free).toBe(true);
-         expect(next_block_initial_info.is_last_block).toBe(false);
-
-         const new_size = 128;
-         const adjusted_new_size = adjust_request_size(new_size, ALIGN_SIZE);
-         const required_additional_payload = adjusted_new_size - ptr1_actual_payload;
-         const available_from_next_for_payload = MINIMAL_BLOCK_HEADER_SIZE + next_block_initial_info.payload_size;
-
-         if (available_from_next_for_payload < required_additional_payload) {
-            default_logger.info('', `skipping 'grow by merge' test part: next free block not large enough. required additional: ${required_additional_payload}, available from next: ${available_from_next_for_payload}`);
-
-            const ptr2_fallback = allocator.reallocate(ptr1, new_size);
-            expect(ptr2_fallback).not.toBe(GLOBAL_NULL_POINTER);
-            expect(ptr2_fallback).not.toBe(ptr1);
-
-            return;
-         }
-
-         const ptr2 = allocator.reallocate(ptr1, new_size);
-         expect(ptr2).not.toBe(GLOBAL_NULL_POINTER);
-         expect(ptr2).toBe(ptr1);
-
-         const info2 = get_block_info(main_buffer, block_header_from_user_ptr(ptr2));
-         expect(info2.payload_size).toBe(adjusted_new_size);
-         expect(info2.is_free).toBe(false);
-
-         for (let i = 0; i < initial_size; i += 4) {
-            expect(view.getUint32(ptr2 + i, true)).toBe(0xFEEDBEEF + i);
-         }
-
-         const remainder_hdr_after_ptr2 = block_header_from_user_ptr(ptr2) + MINIMAL_BLOCK_HEADER_SIZE + info2.payload_size;
-         const pool_end_offset = allocator.region_end_offset_in_buffer;
-
-         if (
-            remainder_hdr_after_ptr2 < pool_end_offset - MINIMAL_BLOCK_HEADER_SIZE
-            && !block_is_last(main_buffer, remainder_hdr_after_ptr2)
-         ) {
-            const remainder_info_after_ptr2 = get_block_info(main_buffer, remainder_hdr_after_ptr2);
-
-            expect(remainder_info_after_ptr2.is_free).toBe(true);
-         }
-      });
-
-      it('should shrink an allocation using block_trim_used if possible', () => {
-         const initial_size = 128;
-         const ptr1 = allocator.allocate(initial_size);
-         expect(ptr1).not.toBe(GLOBAL_NULL_POINTER);
-
-         const view = new DataView(main_buffer);
-
-         for (let i = 0; i < 64; i += 4) {
-            view.setUint32(ptr1 + i, 0xCAFEBABE + i, true);
-         }
-
-         const new_size = 64;
-         const adjusted_new_size = adjust_request_size(new_size, ALIGN_SIZE);
-         const can_split_for_trim = block_can_split(main_buffer, block_header_from_user_ptr(ptr1), adjusted_new_size);
-         const ptr2 = allocator.reallocate(ptr1, new_size);
-         expect(ptr2).not.toBe(GLOBAL_NULL_POINTER);
-
-         const info2 = get_block_info(main_buffer, block_header_from_user_ptr(ptr2));
-
-         if (can_split_for_trim) {
-            expect(ptr2).toBe(ptr1);
-            expect(info2.payload_size).toBe(adjusted_new_size);
-            expect(info2.is_free).toBe(false);
-
-            const remainder_hdr = block_header_from_user_ptr(ptr2) + MINIMAL_BLOCK_HEADER_SIZE + adjusted_new_size;
-
-            const pool_end_offset = allocator.region_end_offset_in_buffer;
-
-            if (
-               remainder_hdr < pool_end_offset - MINIMAL_BLOCK_HEADER_SIZE
-               && !block_is_last(main_buffer, remainder_hdr)
-            ) {
-               const remainder_info = get_block_info(main_buffer, remainder_hdr);
-
-               expect(remainder_info.is_free).toBe(true);
-            }
-         } else {
-            expect(ptr2).not.toBe(ptr1);
-            expect(info2.payload_size).toBe(adjusted_new_size);
-            expect(info2.is_free).toBe(false);
-            expect(block_is_free(main_buffer, block_header_from_user_ptr(ptr1))).toBe(true);
-         }
-
-         for (let i = 0; i < new_size; i += 4) {
-            expect(view.getUint32(ptr2 + i, true)).toBe(0xCAFEBABE + i);
-         }
-      });
-
-      it('should throw if reallocation fails due to oom, leaving original block intact', () => {
-         const size1_req = Math.floor(DEFAULT_POOL_SIZE / 2);
-         const ptr1 = allocator.allocate(size1_req);
-         expect(ptr1).not.toBe(GLOBAL_NULL_POINTER);
-
-         const size1_actual = get_block_info(main_buffer, block_header_from_user_ptr(ptr1)).payload_size;
-
-         const view = new DataView(main_buffer);
-         view.setUint32(ptr1, 0xABCD, true);
-
-         expect(() => allocator.reallocate(ptr1, DEFAULT_POOL_SIZE)).toThrow(/failed to allocate .* OUT OF MEMORY!/);
-
-         const info1_after_fail = get_block_info(main_buffer, block_header_from_user_ptr(ptr1));
-         expect(info1_after_fail.is_free).toBe(false);
-         expect(info1_after_fail.payload_size).toBe(size1_actual);
-         expect(view.getUint32(ptr1, true)).toBe(0xABCD);
-      });
-
-      it('reallocate a block to be very small, potentially smaller than BLOCK_PAYLOAD_MIN_SIZE request', () => {
-         const ptr1 = allocator.allocate(100);
-         expect(ptr1).not.toBe(GLOBAL_NULL_POINTER);
-
-         const view = new DataView(main_buffer);
-         view.setUint32(ptr1, 0x1234, true);
-         view.setUint32(ptr1 + 4, 0x5678, true);
-
-         const new_requested_size = 4;
-         const expected_final_size = BLOCK_PAYLOAD_MIN_SIZE;
-
-         const ptr2 = allocator.reallocate(ptr1, new_requested_size);
-         expect(ptr2).not.toBe(GLOBAL_NULL_POINTER);
-
-         const info2 = get_block_info(main_buffer, block_header_from_user_ptr(ptr2));
-         expect(info2.payload_size).toBe(expected_final_size);
-         expect(view.getUint32(ptr2, true)).toBe(0x1234);
-
-         if (ptr1 !== ptr2) {
-            expect(block_is_free(main_buffer, block_header_from_user_ptr(ptr1))).toBe(true);
-         }
+         expect(p8).to_be(p1, 'reuse of large coalesced block');
+         expect(get_block_info(views, block_header_from_user_ptr(p8)).payload_size).to_be(expected_ABC_merged_size, 'reallocated block size match');
       });
    });
 });

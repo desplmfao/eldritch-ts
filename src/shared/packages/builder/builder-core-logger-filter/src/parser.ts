@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -47,9 +47,17 @@ function parse_single_rule(rule_string: string): LogFilterRule | null {
          regex = new RegExp(`^${escaped_pattern}$`);
       }
    } else {
-      const escaped_pattern = pattern_str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (
+         pattern_str === '*'
+         || pattern_str === '.*'
+      ) {
+         regex = /.*/;
+      } else {
+         const escaped_pattern = pattern_str.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+         const glob_to_regex = escaped_pattern.replace(/\*/g, '.*');
 
-      regex = new RegExp(`^${escaped_pattern}$`);
+         regex = new RegExp(`^${glob_to_regex}$`);
+      }
    }
 
    return {

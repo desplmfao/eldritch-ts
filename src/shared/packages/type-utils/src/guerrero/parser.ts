@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -9,35 +9,27 @@
  */
 
 export type TypeNode =
-   | PrimitiveTypeNode
    | IdentifierTypeNode
-   | FixedArrayTypeNode
-   | DynamicArrayTypeNode
-   | MapTypeNode
-   | SetTypeNode
-   | SparseSetTypeNode
+   | ArrayTypeNode
+   | GenericTypeNode
    | UnionTypeNode
+   | IntersectionTypeNode
    | TupleTypeNode
-   | NullTypeNode;
+   | ObjectLiteralTypeNode
+   | FunctionTypeNode
+   | NullTypeNode
+   | StringLiteralTypeNode
+   | TypeofTypeNode
+   | UnknownTypeNode;
 
 export interface BaseTypeNode {
    kind: string;
 }
 
-export interface PrimitiveTypeNode extends BaseTypeNode {
-   kind: 'primitive';
-   name: string;
-}
-
 export interface IdentifierTypeNode extends BaseTypeNode {
    kind: 'identifier';
    name: string;
-}
-
-export interface FixedArrayTypeNode extends BaseTypeNode {
-   kind: 'fixed_array';
-   element_type: TypeNode;
-   count: number;
+   path?: string;
 }
 
 export interface TupleTypeNode extends BaseTypeNode {
@@ -45,24 +37,16 @@ export interface TupleTypeNode extends BaseTypeNode {
    element_types: TypeNode[];
 }
 
-export interface DynamicArrayTypeNode extends BaseTypeNode {
-   kind: 'dynamic_array';
+export interface ArrayTypeNode extends BaseTypeNode {
+   kind: 'array';
    element_type: TypeNode;
 }
 
-export interface MapTypeNode extends BaseTypeNode {
-   kind: 'map';
-   key_type: TypeNode;
-   value_type: TypeNode;
-}
-
-export interface SetTypeNode extends BaseTypeNode {
-   kind: 'set';
-   element_type: TypeNode;
-}
-
-export interface SparseSetTypeNode extends BaseTypeNode {
-   kind: 'sparseset';
+export interface GenericTypeNode extends BaseTypeNode {
+   kind: 'generic';
+   name: string;
+   type_arguments: TypeNode[];
+   path?: string;
 }
 
 export interface UnionTypeNode extends BaseTypeNode {
@@ -70,6 +54,48 @@ export interface UnionTypeNode extends BaseTypeNode {
    variants: TypeNode[];
 }
 
+export interface IntersectionTypeNode extends BaseTypeNode {
+   kind: 'intersection';
+   types: TypeNode[];
+}
+
+export interface ObjectLiteralTypeNode extends BaseTypeNode {
+   kind: 'object';
+   properties: {
+      key: string;
+      type?: TypeNode;
+      is_optional: boolean;
+      value?: boolean | number | string;
+   }[];
+}
+
+export interface FunctionTypeNode extends BaseTypeNode {
+   kind: 'function';
+   parameters: {
+      name: string;
+      type: TypeNode;
+      is_optional: boolean;
+   }[];
+   return_type: TypeNode;
+}
+
 export interface NullTypeNode extends BaseTypeNode {
    kind: 'null';
+}
+
+export interface StringLiteralTypeNode extends BaseTypeNode {
+   kind: 'string_literal';
+   value: string;
+}
+
+export interface TypeofTypeNode extends BaseTypeNode {
+   kind: 'typeof';
+   name: string;
+   path?: string;
+}
+
+export interface UnknownTypeNode extends BaseTypeNode {
+   kind: 'unknown';
+   raw: string;
+   error?: string;
 }

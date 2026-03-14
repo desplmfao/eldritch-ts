@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,15 +8,84 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core-strategy-aos/src/codegen/propgen/composites/struct/index.ts
  */
 
-import type { PropertyLayout, UnionVariantMetadata } from '@eldritch-engine/type-utils/guerrero/index';
+import type { PropertyLayout, UnionVariantMetadata, BinaryTypeInfo, MetadataProperty } from '@eldritch-engine/type-utils/guerrero/index';
 import type { ICodegenStrategy, IPropertyCodegen } from '@eldritch-engine/type-utils/guerrero/codegen';
+import type { TypeNode } from '@eldritch-engine/type-utils/guerrero/parser';
+
+import type { ITypeResolver } from '@eldritch-engine/type-utils/builder/resolver';
 
 import { sanitize_type_for_name } from '@eldritch-engine/guerrero-core/utils/schema';
+import { get_effective_property_type } from '@eldritch-engine/guerrero-core/codegen/utils';
+import { stringify_type_node } from '@eldritch-engine/guerrero-core/layout/parser';
 
 export class StructPropgen implements IPropertyCodegen {
+   can_handle_type_node(
+      strategy: ICodegenStrategy,
+      //
+      node: TypeNode,
+      context_file_path?: string
+   ): boolean {
+      if (node.kind !== 'identifier') {
+         return false;
+      }
+
+      if (node.name.startsWith('___intr_')) {
+         return false;
+      }
+
+      if (node.name === 'Struct') {
+         return true;
+      }
+
+      const meta = strategy.registry.get_class_metadata(
+         node.name,
+         node.path,
+         context_file_path ?? strategy.current_file_path
+      );
+
+      // should this be using is_reflectable?
+      return !!meta
+         && meta.definition_type === 'struct';
+   }
+
+   calculate_binary_info(
+      strategy: ICodegenStrategy,
+      resolver: ITypeResolver,
+      //
+      node: TypeNode,
+      prop_metadata?: MetadataProperty,
+      context_file_path?: string
+   ): BinaryTypeInfo {
+      if (node.kind !== 'identifier') {
+         throw new Error(`StructPropgen expects identifier node, got ${node.kind}`);
+      }
+
+      if (node.name === 'Struct') {
+         return {
+            size: 0,
+            alignment: 1,
+            is_nested_struct: true,
+            has_dynamic_data: false
+         };
+      }
+
+      const layout = strategy.registry.get_schema_layout(node.name, node.path, context_file_path);
+
+      if (layout) {
+         return {
+            size: layout.total_size,
+            alignment: layout.alignment,
+            is_nested_struct: true,
+            has_dynamic_data: layout.has_dynamic_data
+         };
+      }
+
+      throw new Error(`unknown struct type '${stringify_type_node(node)}' in file '${context_file_path}'`);
+   }
 
    can_handle(
       strategy: ICodegenStrategy,
+      //
       property_layout: PropertyLayout
    ): boolean {
       return (property_layout.binary_info.is_nested_struct ?? false)
@@ -25,38 +94,81 @@ export class StructPropgen implements IPropertyCodegen {
 
    get_required_imports(
       strategy: ICodegenStrategy,
+      //
       property_layout: PropertyLayout
    ): Set<string> {
-      return new Set([
-         property_layout.type
-      ]);
+      const type_name = get_effective_property_type(property_layout);
+
+      strategy.get_or_generate_view_and_schema_for_type(type_name);
+
+      return new Set([type_name]);
    }
 
    generate_private_view_field(
       strategy: ICodegenStrategy,
+      //
       property_layout: PropertyLayout
    ): string {
       const prop_key_str = String(property_layout.property_key);
-      const private_prop_name = `#${prop_key_str}_view`;
-      const struct_type_name = strategy.get_type_name_for_codegen(property_layout.type);
+      const private_prop_name = `z_$${prop_key_str}_view`;
+
+      const effective_type = get_effective_property_type(property_layout);
+      const view_type_info = strategy.get_or_generate_view_and_schema_for_type(effective_type);
+      const struct_type_name = strategy.get_type_name_for_codegen(view_type_info.class_name);
 
       return `\
-   ${private_prop_name}?: ${struct_type_name};
+   ${private_prop_name}!: ${struct_type_name};
 `;
+   }
+
+   generate_constructor_extensions(
+      strategy: ICodegenStrategy,
+      //
+      property_layout: PropertyLayout,
+      class_name: string
+   ): {
+      constructor_params?: string;
+      this_assignments?: string;
+      injected_properties?: string;
+   } | undefined {
+      const prop_key_str = String(property_layout.property_key);
+      const private_prop_name = `z_$${prop_key_str}_view`;
+
+      const original_struct_type_name = get_effective_property_type(property_layout);
+      const view_info = strategy.get_or_generate_view_and_schema_for_type(original_struct_type_name);
+      const constructor_name = strategy.get_type_name_for_codegen(view_info.class_name);
+
+      return {
+         this_assignments: `\
+      this.${private_prop_name} = new ${constructor_name}(
+         this.z_$buffer,
+         0,
+         this.z_$allocator,
+         //
+         ${class_name},
+         this.z_$byte_offset,
+         //
+         false
+      );
+`
+      };
    }
 
    generate_getter(
       strategy: ICodegenStrategy,
+      //
       property_layout: PropertyLayout,
       class_name: string
    ): string {
       const prop_key_str = String(property_layout.property_key);
-      const private_prop_name = `#${prop_key_str}_view`;
-      const original_struct_type_name = property_layout.type;
-      const struct_type_name = original_struct_type_name;
-      const metadata = strategy.registry.get_class_metadata(original_struct_type_name);
-      const is_extend_alias = metadata?.alias_mode === 'extend';
-      const constructor_name = is_extend_alias ? original_struct_type_name : strategy.get_type_name_for_codegen(original_struct_type_name);
+      const private_prop_name = `z_$${prop_key_str}_view`;
+
+      const original_struct_type_name = get_effective_property_type(property_layout);
+
+      const view_info = strategy.get_or_generate_view_and_schema_for_type(original_struct_type_name);
+      const constructor_name = strategy.get_type_name_for_codegen(view_info.class_name);
+      const struct_type_name = constructor_name;
+
       const is_optional = property_layout.binary_info.is_optional;
       const return_type = is_optional ? `${struct_type_name} | undefined` : struct_type_name;
 
@@ -68,29 +180,27 @@ export class StructPropgen implements IPropertyCodegen {
 `
          : '';
 
+      const mw_start = strategy.generate_middleware_from_type('generate_getter_start', property_layout, class_name);
+      const mw_asc = strategy.generate_middleware_from_type('generate_getter_after_safety_check', property_layout, class_name);
+      const mw_br = strategy.generate_middleware_from_type('generate_getter_before_return', property_layout, class_name);
+
       if (is_optional) {
          return `\
 ${comment_block}
    get ${prop_key_str}(): ${return_type} {
-      const prop_schema = ${class_name}.__schema.properties[${property_layout.order}]!;
-      const presence_flag = this.__view.getUint8(this.__byte_offset + prop_schema.offset);
+${mw_start}
+      const prop_schema = ${class_name}.z_$schema.properties[${property_layout.order}]!;
+      const presence_flag = this.z_$views.u8[this.z_$byte_offset + prop_schema.offset]!;
 
       if (presence_flag === 0) {
          return;
       }
+${mw_asc}
+      const data_offset = (this.z_$byte_offset + prop_schema.offset + 1 + (prop_schema.alignment - 1)) & ~(prop_schema.alignment - 1);
 
-      if (this.${private_prop_name} == null) {
-         const data_offset = (this.__byte_offset + prop_schema.offset + 1 + (prop_schema.alignment - 1)) & ~(prop_schema.alignment - 1);
+      this.${private_prop_name}.z_$byte_offset = data_offset;
 
-         this.${private_prop_name} = new ${constructor_name}(
-            this.__buffer,
-            data_offset,
-            this.__allocator,
-            ${class_name},
-            this.__byte_offset
-         );
-      }
-
+${mw_br}
       return this.${private_prop_name};
    }\
 `;
@@ -98,19 +208,13 @@ ${comment_block}
          return `\
 ${comment_block}
    get ${prop_key_str}(): ${return_type} {
-      if (this.${private_prop_name} == null) {
-         const prop_schema = ${class_name}.__schema.properties[${property_layout.order}]!;
-         const data_offset = this.__byte_offset + prop_schema.offset;
+${mw_start}
+${mw_asc}
+      const prop_schema = ${class_name}.z_$schema.properties[${property_layout.order}]!;
+      const data_offset = this.z_$byte_offset + prop_schema.offset;
 
-         this.${private_prop_name} = new ${constructor_name}(
-            this.__buffer,
-            data_offset,
-            this.__allocator,
-            ${class_name},
-            this.__byte_offset
-         );
-      }
-
+      this.${private_prop_name}.z_$byte_offset = data_offset;
+${mw_br}
       return this.${private_prop_name};
    }\
 `;
@@ -119,51 +223,79 @@ ${comment_block}
 
    generate_setter(
       strategy: ICodegenStrategy,
+      //
       property_layout: PropertyLayout,
       class_name: string
    ): string {
       const setter_access = property_layout.read_only ? 'private set' : 'set';
       const prop_key_str = String(property_layout.property_key);
-      const original_struct_type_name = property_layout.type;
-      const struct_type_name = original_struct_type_name;
+      const private_prop_name = `z_$${prop_key_str}_view`;
+
+      const original_struct_type_name = get_effective_property_type(property_layout);
+
+      const view_info = strategy.get_or_generate_view_and_schema_for_type(original_struct_type_name);
+      const constructor_name = strategy.get_type_name_for_codegen(view_info.class_name);
+      const struct_type_name = constructor_name;
       const is_optional = property_layout.binary_info.is_optional;
 
       const setter_param = is_optional ? `value?: ${struct_type_name}` : `value: ${struct_type_name}`;
 
+      const mw_start = strategy.generate_middleware_from_type('generate_setter_start', property_layout, class_name);
+      const mw_asc = strategy.generate_middleware_from_type('generate_setter_after_safety_check', property_layout, class_name);
+      const mw_ba = strategy.generate_middleware_from_type('generate_setter_before_assignment', property_layout, class_name);
+      const mw_end = strategy.generate_middleware_from_type('generate_setter_end', property_layout, class_name);
+
       if (is_optional) {
          const free_statement = property_layout.binary_info.has_dynamic_data
             ? `\
-         this.${prop_key_str}?.free?.();\
+         dest.free?.();\
 `
             : '';
 
          return `\
    ${setter_access} ${prop_key_str}(${setter_param}) {
-      const prop_schema = ${class_name}.__schema.properties[${property_layout.order}]!;
+${mw_start}
+      const prop_schema = ${class_name}.z_$schema.properties[${property_layout.order}]!;
+      const data_offset = (this.z_$byte_offset + prop_schema.offset + 1 + (prop_schema.alignment - 1)) & ~(prop_schema.alignment - 1);
+
+      this.${private_prop_name}.z_$byte_offset = data_offset;
+
+      const dest = this.${private_prop_name};
+      const current_tag = this.z_$views.u8[this.z_$byte_offset + prop_schema.offset]!;
 
       if (value == null) {
-${free_statement}
-
-         this.__view.setUint8(this.__byte_offset + prop_schema.offset, 0);
-
+         if (current_tag !== 0) {
+            ${free_statement}
+            this.z_$views.u8[this.z_$byte_offset + prop_schema.offset] = 0;
+         }
+${mw_asc}
+${mw_end}
          return;
       }
+${mw_asc}
 
-      this.__view.setUint8(this.__byte_offset + prop_schema.offset, 1);
+      this.z_$views.u8[this.z_$byte_offset + prop_schema.offset] = 1;
 
-      const dest_view = this.${prop_key_str};
-
-      if (dest_view) {
-         dest_view.$copy_from(value as ${struct_type_name});
-      }
+${mw_ba}
+      dest.z_$copy_from(value as ${struct_type_name});
+${mw_end}
    }\
 `;
       } else {
          return `\
    ${setter_access} ${prop_key_str}(${setter_param}) {
-      const dest_view = this.${prop_key_str};
+${mw_start}
+      const prop_schema = ${class_name}.z_$schema.properties[${property_layout.order}]!;
+      const data_offset = this.z_$byte_offset + prop_schema.offset;
 
-      dest_view.$copy_from(value);
+      this.${private_prop_name}.z_$byte_offset = data_offset;
+
+      const dest = this.${private_prop_name};
+${mw_asc}
+
+${mw_ba}
+      dest.z_$copy_from(value);
+${mw_end}
    }\
 `;
       }
@@ -171,6 +303,7 @@ ${free_statement}
 
    generate_free_statement(
       strategy: ICodegenStrategy,
+      //
       property_layout: PropertyLayout
    ): string | undefined {
       if (!property_layout.binary_info.has_dynamic_data) {
@@ -178,7 +311,7 @@ ${free_statement}
       }
 
       const prop_key_str = String(property_layout.property_key);
-      const private_prop_name = `#${prop_key_str}_view`;
+      const private_prop_name = `z_$${prop_key_str}_view`;
 
       return `\
       this.${private_prop_name}?.free?.();\
@@ -187,65 +320,75 @@ ${free_statement}
 
    generate_hash_statement(
       strategy: ICodegenStrategy,
-      property_layout: PropertyLayout
+      //
+      property_layout: PropertyLayout,
+      class_name: string
    ): string | undefined {
       const prop_key_str = String(property_layout.property_key);
 
-      return `\
-      hash = (hash * 31 + (this.${prop_key_str}?.$hash())) | 0;\
+      if (property_layout.use_deep_equality) {
+         return `\
+      hash = (Math.imul(31, hash) + (this.${prop_key_str}?.z_$hash())) | 0;
 `;
+      }
+
+      return;
    }
 
    generate_equals_statement(
       strategy: ICodegenStrategy,
-      property_layout: PropertyLayout
+      //
+      property_layout: PropertyLayout,
+      class_name: string
    ): string | undefined {
       const prop_key_str = String(property_layout.property_key);
       const is_optional = property_layout.binary_info.is_optional;
 
+      let code = '';
+
       if (is_optional) {
-         return `\
+         code = `\
       if ((this.${prop_key_str} == null) !== (other.${prop_key_str} == null)) {
          return false;
       }
 
       if (
          this.${prop_key_str}
-         && !this.${prop_key_str}.$equals(other.${prop_key_str}!)
+         && !this.${prop_key_str}.z_$equals(other.${prop_key_str}!)
       ) {
          return false;
       }\
 `;
       } else {
-         return `\
-      if (!this.${prop_key_str}.$equals(other.${prop_key_str})) {
+         code = `\
+      if (!this.${prop_key_str}.z_$equals(other.${prop_key_str})) {
          return false;
       }\
 `;
       }
+
+      if (property_layout.use_deep_equality) {
+         return `\
+${code}
+`;
+      }
+
+      return;
    }
 
    generate_union_getter_case(
       strategy: ICodegenStrategy,
+      //
       variant: UnionVariantMetadata,
       property_layout: PropertyLayout,
       class_name: string
    ): string | undefined {
       const prop_key_str = String(property_layout.property_key);
-      const private_prop_name = `#${prop_key_str}_view_${sanitize_type_for_name(variant.type_string)}`;
-      const struct_type_name_aliased = strategy.get_type_name_for_codegen(variant.type_string);
+      const private_prop_name = `z_$${prop_key_str}_view_${sanitize_type_for_name(variant.type_string)}`;
 
       return `\
             case ${variant.tag}: {
-               if (this.${private_prop_name} == null) {
-                  this.${private_prop_name} = new ${struct_type_name_aliased}(
-                     this.__buffer,
-                     data_offset,
-                     this.__allocator,
-                     ${class_name},
-                     this.__byte_offset
-                  );
-               }
+               this.${private_prop_name}.z_$byte_offset = data_offset;
 
                return this.${private_prop_name};
             }\
@@ -254,13 +397,16 @@ ${free_statement}
 
    generate_union_setter_case(
       strategy: ICodegenStrategy,
+      //
       variant: UnionVariantMetadata,
       property_layout: PropertyLayout,
       class_name: string
    ): string | undefined {
       const prop_key_str = String(property_layout.property_key);
-      const private_prop_name = `#${prop_key_str}_view_${sanitize_type_for_name(variant.type_string)}`;
-      const struct_type_name_aliased = strategy.get_type_name_for_codegen(variant.type_string);
+      const private_prop_name = `z_$${prop_key_str}_view_${sanitize_type_for_name(variant.type_string)}`;
+
+      const view_info = strategy.get_or_generate_view_and_schema_for_type(variant.type_string);
+      const struct_type_name_aliased = strategy.get_type_name_for_codegen(view_info.class_name);
 
       return `\
       if (value instanceof ${struct_type_name_aliased}) {
@@ -269,18 +415,17 @@ ${free_statement}
          if (current_tag !== new_tag) {
             free_and_clear_current();
 
-            this.__view.setUint8(tag_offset, new_tag);
+            this.z_$views.u8[tag_offset] = new_tag;
          }
 
-         this.${prop_key_str}; // ensures view is initialized
-
-         this.${private_prop_name}!.$copy_from(value);
+         this.${private_prop_name}!.z_$copy_from(value);
       }\
 `;
    }
 
    generate_union_free_case(
       strategy: ICodegenStrategy,
+      //
       variant: UnionVariantMetadata,
       property_layout: PropertyLayout
    ): string | undefined {
@@ -289,15 +434,27 @@ ${free_statement}
       }
 
       const prop_key_str = String(property_layout.property_key);
-      const private_prop_name = `#${prop_key_str}_view_${sanitize_type_for_name(variant.type_string)}`;
+      const private_prop_name = `z_$${prop_key_str}_view_${sanitize_type_for_name(variant.type_string)}`;
 
       return `\
             case ${variant.tag}: {
-               this.${prop_key_str}; // ensure view is initialized
-
                this.${private_prop_name}?.free?.();
 
                break;
-            }`;
+            }\
+`;
+   }
+
+   generate_schema_property_extension(
+      strategy: ICodegenStrategy,
+      //
+      layout: PropertyLayout,
+      class_name: string
+   ): string | undefined {
+      const effective_type = get_effective_property_type(layout);
+      const view_info = strategy.get_or_generate_view_and_schema_for_type(effective_type);
+      const type_name = strategy.get_type_name_for_codegen(view_info.class_name);
+
+      return `get_struct_schema: () => ${type_name}.z_$schema,`;
    }
 }

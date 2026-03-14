@@ -1,14 +1,13 @@
-# common
 node_modules/
 *dist/
 __snapshots__
 __generated__
 *.tsbuildinfo
 
-# documentation
 /docs/
 /docs-json/
 
-# probably sensitive info
-.env*
-!.env*example
+packaged*
+todo*
+a.txt
+/diff.*

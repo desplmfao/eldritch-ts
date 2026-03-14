@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -10,20 +10,25 @@
 
 import { default as path } from 'node:path';
 
-import * as swc from '@swc/core';
+import * as swc from '@swc/core/index';
 
-import { default_logger } from '@eldritch-engine/logger/logger';
+import { default_logger } from '@eldritch-engine/logger-core/logger';
+import { apply_code_transformations_fast, type CodeTransformation } from '@eldritch-engine/utils/std/string';
+import { find_nearest_sequence, CORRECTION_SEARCH_RADIUS } from '@eldritch-engine/utils/safe_replace';
 
 import type { ImportInfo } from '@eldritch-engine/type-utils/tddi/index';
 import type { IInjectionGenerator } from '@eldritch-engine/type-utils/tddi/generator';
 
-import { ImportVisitor } from '@self/swc/import_visitor';
+import { ImportVisitor } from '@eldritch-engine/guerrero-core/builder/visitors/import_visitor';
+import { resolve_type_marker_recursive } from '@eldritch-engine/guerrero-core/builder/utils';
+
 import { TDDIVisitor } from '@self/swc/visitor';
 
 import { generate_tddi_code } from '@self/codegen';
 import { map_dist_to_src, SWC_PARSER_OPTIONS } from '@self/utils';
 
 import { InjectionGeneratorRegistry } from '@self/generators/registry';
+import type { IBuildTimeRegistry } from '@eldritch-engine/type-utils/builder/registry';
 
 export interface TDDITransformOptions {
    absolute_file_path: string;
@@ -31,6 +36,8 @@ export interface TDDITransformOptions {
    verbose?: boolean;
    underlying_name: string;
    custom_generators?: IInjectionGenerator[];
+   build_registry?: IBuildTimeRegistry;
+   import_map?: Map<string, string>;
 }
 
 export const parsed_file_cache = new Map<string, swc.Module>();
@@ -53,8 +60,13 @@ async function resolve_imports(
                }
             );
 
-            imp.resolved_path = resolved;
-            imp.resolved_source_path = map_dist_to_src(resolved);
+            if (path.isAbsolute(resolved)) {
+               imp.resolved_path = resolved;
+               imp.resolved_source_path = map_dist_to_src(resolved);
+            } else {
+               imp.resolved_path = resolved;
+               imp.resolved_source_path = resolved;
+            }
          } catch (e) {
             if (imp.source_path.startsWith('.')) {
                console.warn(`could not resolve import '${imp.source_path}' in '${file_path}'`);
@@ -81,131 +93,57 @@ export async function parse_file_cached(file_path: string): Promise<swc.Module> 
    return ast;
 }
 
-export async function is_tddi_marker_type_recursive(
-   type_name_to_check: string,
-   source_ast: swc.Module,
-   current_file_path: string,
-   import_resolver: (name_to_resolve: string, from_file_path: string) => Promise<[new_type_name: string, new_ast: swc.Module, new_file_path: string] | null>,
-   underlying_name: string,
-   visited_aliases: Set<string> = new Set()
-): Promise<boolean> {
-   const visited_key = `${current_file_path}:${type_name_to_check}`;
-
-   if (visited_aliases.has(visited_key)) {
-      return false;
-   }
-
-   visited_aliases.add(visited_key);
-
-   for (const item of source_ast.body) {
-      if (
-         item.type === 'ExportDeclaration' &&
-         item.declaration.type === 'TsTypeAliasDeclaration'
-      ) {
-         const alias_decl = item.declaration;
-
-         if (alias_decl.id.value === type_name_to_check) {
-            const type_ann = alias_decl.typeAnnotation;
-
-            if (type_ann.type === 'TsIntersectionType') {
-               for (const intersection_member of type_ann.types) {
-                  if (intersection_member.type === 'TsTypeLiteral') {
-                     for (const member of intersection_member.members) {
-                        if (
-                           member.type === 'TsPropertySignature'
-                           && member.key.type === 'Identifier'
-                           && member.key.value === underlying_name
-                           && member.typeAnnotation?.typeAnnotation.type === 'TsLiteralType'
-                           && member.typeAnnotation.typeAnnotation.literal.type === 'BooleanLiteral'
-                           && member.typeAnnotation.typeAnnotation.literal.value === true
-                        ) {
-                           return true;
-                        }
-                     }
-                  }
-               }
-            }
-
-            if (
-               type_ann.type === 'TsTypeReference'
-               && type_ann.typeName.type === 'Identifier'
-            ) {
-               const referenced_type_name = type_ann.typeName.value;
-               const resolution = await import_resolver(referenced_type_name, current_file_path);
-
-               if (resolution) {
-                  const [next_type_name, next_ast, next_file_path] = resolution;
-
-                  const result = await is_tddi_marker_type_recursive(
-                     next_type_name,
-                     next_ast,
-                     next_file_path,
-                     import_resolver,
-                     underlying_name,
-                     new Set(visited_aliases)
-                  );
-
-                  if (result) {
-                     return true;
-                  }
-               }
-            }
-         }
-      }
-   }
-
-   return false;
-}
-
-export async function is_tddi_marker_type(
+// TODO: deduplicate properly
+export async function resolve_type_marker(
    type_name: string,
    importer_file_path: string,
    importer_import_map: Map<string, ImportInfo>,
-   underlying_name: string
+   marker_key: string
 ): Promise<boolean> {
    const logger = default_logger.get_namespaced_logger('<namespace>');
 
    const import_resolver = async (
       name_to_resolve: string,
       from_file_path: string
-   ): Promise<[string, swc.Module, string] | null> => {
-      const import_info = importer_import_map.get(name_to_resolve);
+   ): Promise<[string, swc.Module, string] | undefined> => {
+      const map_to_use = from_file_path === importer_file_path ? importer_import_map : null;
+      const import_info = map_to_use?.get(name_to_resolve);
 
       if (import_info?.resolved_source_path) {
          try {
             const next_ast = await parse_file_cached(import_info.resolved_source_path);
             const original_name = import_info.named_imports.find(i => i.local_name === name_to_resolve)?.original_name ?? name_to_resolve;
 
-            return [original_name, next_ast, import_info.resolved_source_path];
+            return [
+               original_name,
+               next_ast,
+               import_info.resolved_source_path
+            ];
          } catch (e) {
             logger.warn(`could not parse ast for '${name_to_resolve}' from path '${import_info.resolved_source_path}'`);
 
-            return null;
+            return;
          }
       }
 
       const current_ast = await parse_file_cached(from_file_path);
 
-      return [
-         name_to_resolve,
-         current_ast,
-         from_file_path
-      ];
+      return current_ast
+         ? [
+            name_to_resolve,
+            current_ast,
+            from_file_path
+         ]
+         : undefined;
    };
 
-   const initial_resolution = await import_resolver(type_name, importer_file_path);
-
-   if (!initial_resolution) {
-      return false;
-   }
-
-   const [
-      initial_type_name,
-      initial_ast,
-      initial_file_path
-   ] = initial_resolution;
-
-   return await is_tddi_marker_type_recursive(initial_type_name, initial_ast, initial_file_path, import_resolver, underlying_name);
+   return await resolve_type_marker_recursive(
+      type_name,
+      await parse_file_cached(importer_file_path),
+      importer_file_path,
+      import_resolver,
+      marker_key
+   );
 }
 
 export async function apply_tddi_transform(
@@ -213,7 +151,8 @@ export async function apply_tddi_transform(
    options: TDDITransformOptions
 ): Promise<string | undefined> {
    const logger = default_logger.get_namespaced_logger('<namespace>');
-   const { custom_generators } = options;
+
+   const { custom_generators, build_registry, import_map } = options;
 
    try {
       const ast = await swc.parse(code, SWC_PARSER_OPTIONS);
@@ -223,14 +162,14 @@ export async function apply_tddi_transform(
 
       await resolve_imports(import_visitor, options.absolute_file_path, options.project_root_path);
 
+      const generator_registry = new InjectionGeneratorRegistry(custom_generators, build_registry, import_map);
       const valid_tddi_marker_names = new Set<string>();
-      const temp_generator_registry = new InjectionGeneratorRegistry(custom_generators);
       const all_imported_names = new Set(import_visitor.imports_map.keys());
 
       for (const imported_name of all_imported_names) {
-         if (temp_generator_registry.get(imported_name)) {
+         if (generator_registry.get(imported_name)) {
             if (
-               await is_tddi_marker_type(
+               await resolve_type_marker(
                   imported_name,
                   options.absolute_file_path,
                   import_visitor.imports_map,
@@ -242,28 +181,103 @@ export async function apply_tddi_transform(
          }
       }
 
-      const tddi_visitor = new TDDIVisitor(import_visitor.imports_map, valid_tddi_marker_names, custom_generators);
+      const tddi_visitor = new TDDIVisitor(
+         code,
+         import_visitor.imports_map,
+         valid_tddi_marker_names,
+         options.absolute_file_path,
+         custom_generators,
+         build_registry
+      );
+
       tddi_visitor.visitModule(ast);
+
+      let raw_transformations = tddi_visitor.transformations;
+      let transformed_code = code;
+
+      if (raw_transformations.length > 0) {
+         const code_bytes = new TextEncoder().encode(code);
+         const corrected_transformations: CodeTransformation[] = [];
+
+         for (const t of raw_transformations) {
+            if (!t.anchor) {
+               logger.warn(`transformation without anchor detected in ${options.absolute_file_path}. this is unsafe and will be rejected in future versions`);
+
+               corrected_transformations.push(t);
+
+               continue;
+            }
+
+            const original_length = t.end - t.start;
+            const anchor_bytes = new TextEncoder().encode(t.anchor);
+
+            const corrected_start = find_nearest_sequence(
+               code_bytes,
+               anchor_bytes,
+               t.start,
+               CORRECTION_SEARCH_RADIUS
+            );
+
+            if (corrected_start !== null) {
+               const offset_diff = corrected_start - t.start;
+
+               if (
+                  offset_diff !== 0
+                  && options.verbose
+               ) {
+                  logger.trace(`corrected span drift in ${path.basename(options.absolute_file_path)}: [${t.start}, ${t.end}] -> [${corrected_start}, ${corrected_start + (t.end - t.start)}]`);
+               }
+
+               const range_len = t.end - t.start;
+
+               corrected_transformations.push({
+                  start: corrected_start,
+                  end: corrected_start + range_len,
+                  text: t.text
+               });
+            } else {
+               const logger = default_logger.get_namespaced_logger('<namespace>');
+
+               {
+                  const message = `could not find anchor sequence '${t.anchor}' near ${t.start} in ${options.absolute_file_path}. span alignment is likely corrupt`;
+
+                  logger.error(message);
+                  throw new Error(message);
+               }
+            }
+         }
+
+         transformed_code = apply_code_transformations_fast(code, corrected_transformations);
+      }
 
       const collected_metadata = tddi_visitor.get_collected_metadata();
 
-      if (Object.keys(collected_metadata).length === 0) {
+      if (
+         Object.keys(collected_metadata).length > 0
+         || tddi_visitor.extra_imports.size > 0
+      ) {
+         const generated_code = generate_tddi_code(
+            options.absolute_file_path,
+            collected_metadata,
+            import_visitor.imports_map,
+            generator_registry,
+            tddi_visitor.extra_imports
+         );
+
+         if (generated_code.trim() !== '') {
+            transformed_code += '\n' + generated_code;
+         }
+      }
+
+      if (transformed_code === code) {
          return;
       }
 
-      const generated_code = generate_tddi_code(options.absolute_file_path, collected_metadata, import_visitor.imports_map);
-
-      if (generated_code.trim() === '') {
-         return;
-      }
-
-      return code + '\n' + generated_code;
+      return transformed_code;
    } catch (e) {
-      {
-         const message = `failed to process '${options.absolute_file_path}'\n${e.message}`;
+      const message = `failed to process '${options.absolute_file_path}'\n${e instanceof Error ? e.message : String(e)}`;
 
-         logger.critical(message);
-         throw new Error(message, { cause: e });
-      }
+      logger.critical(message);
+      throw new Error(message, { cause: e });
    }
 }

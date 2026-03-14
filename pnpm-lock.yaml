@@ -8,12 +8,15 @@ importers:
 
   .:
     devDependencies:
-      '@eldritch-engine/builder':
+      '@eldritch-engine/builder-core':
         specifier: workspace:*
-        version: link:src/shared/packages/builder/builder
-      '@eldritch-engine/builder-unplugin':
+        version: link:src/shared/packages/builder/builder-core
+      '@eldritch-engine/builder-core-unplugin':
         specifier: workspace:*
-        version: link:src/shared/packages/builder/builder-unplugin
+        version: link:src/shared/packages/builder/builder-core-unplugin
+      '@eldritch-engine/test':
+        specifier: workspace:*
+        version: link:src/shared/packages/test
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:src/shared/packages/tsconfig
@@ -21,35 +24,39 @@ importers:
         specifier: workspace:*
         version: link:src/shared/packages/utils
       '@types/bun':
-        specifier: ^1.2.23
-        version: 1.2.23(@types/react@19.1.10)
+        specifier: ^1.3.10
+        version: 1.3.10
       '@types/node':
-        specifier: ^24.6.2
-        version: 24.6.2
+        specifier: ^25.3.5
+        version: 25.3.5
       esbuild:
-        specifier: ^0.25.10
-        version: 0.25.10
+        specifier: ^0.27.3
+        version: 0.27.3
+
+  ../../swc_css_napi/packages/core:
+    devDependencies:
+      '@swc/css-types':
+        specifier: workspace:*
+        version: link:../types
+
+  ../../swc_css_napi/packages/core/node_modules/@swc/css-types: {}
+
+  ../../swc_css_napi/packages/types: {}
 
   examples:
     dependencies:
-      '@eldritch-engine/core-3d':
-        specifier: workspace:*
-        version: link:../src/engine/plugins/core/core-3d
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
         version: link:../src/engine/packages/ecs/ecs-core
       '@eldritch-engine/ecs-storage-backend-archetype':
         specifier: workspace:*
-        version: link:../src/engine/packages/ecs/ecs-storage-backend-archetype
-      '@eldritch-engine/filesystem':
-        specifier: workspace:*
-        version: link:../src/shared/packages/filesystem
+        version: link:../src/engine/packages/ecs/backends/ecs-storage-backend-archetype
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../src/engine/packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../src/shared/packages/logger
+        version: link:../src/shared/packages/logger/logger-core
       '@eldritch-engine/math':
         specifier: workspace:*
         version: link:../src/engine/packages/math
@@ -65,9 +72,12 @@ importers:
       '@eldritch-engine/plugin-collision-obb-3d':
         specifier: workspace:*
         version: link:../src/engine/plugins/collision/collision-obb-3d
+      '@eldritch-engine/plugin-core':
+        specifier: workspace:*
+        version: link:../src/engine/plugins/core/core
       '@eldritch-engine/plugin-edict':
         specifier: workspace:*
-        version: link:../src/engine/plugins/edict
+        version: link:../src/engine/plugins/edict/edict
       '@eldritch-engine/plugin-input-adapter-browser':
         specifier: workspace:*
         version: link:../src/engine/plugins/input/input-adapter-browser
@@ -77,30 +87,18 @@ importers:
       '@eldritch-engine/plugin-input-core':
         specifier: workspace:*
         version: link:../src/engine/plugins/input/input-core
-      '@eldritch-engine/plugin-renderer-2d-adapter-webgpu':
+      '@eldritch-engine/plugin-renderer-adapter-webgpu':
         specifier: workspace:*
-        version: link:../src/engine/plugins/renderer/renderer-2d-adapter-webgpu
-      '@eldritch-engine/plugin-renderer-2d-adapter-webgpu-browser':
+        version: link:../src/engine/plugins/renderer/renderer-adapter-webgpu
+      '@eldritch-engine/plugin-renderer-adapter-webgpu-browser':
         specifier: workspace:*
-        version: link:../src/engine/plugins/renderer/renderer-2d-adapter-webgpu-browser
-      '@eldritch-engine/plugin-renderer-2d-adapter-webgpu-bun':
+        version: link:../src/engine/plugins/renderer/renderer-adapter-webgpu-browser
+      '@eldritch-engine/plugin-renderer-adapter-webgpu-bun':
         specifier: workspace:*
-        version: link:../src/engine/plugins/renderer/renderer-2d-adapter-webgpu-bun
-      '@eldritch-engine/plugin-renderer-2d-core':
+        version: link:../src/engine/plugins/renderer/renderer-adapter-webgpu-bun
+      '@eldritch-engine/plugin-renderer-core':
         specifier: workspace:*
-        version: link:../src/engine/plugins/renderer/renderer-2d-core
-      '@eldritch-engine/plugin-renderer-3d-adapter-webgpu':
-        specifier: workspace:*
-        version: link:../src/engine/plugins/renderer/renderer-3d-adapter-webgpu
-      '@eldritch-engine/plugin-renderer-3d-adapter-webgpu-browser':
-        specifier: workspace:*
-        version: link:../src/engine/plugins/renderer/renderer-3d-adapter-webgpu-browser
-      '@eldritch-engine/plugin-renderer-3d-adapter-webgpu-bun':
-        specifier: workspace:*
-        version: link:../src/engine/plugins/renderer/renderer-3d-adapter-webgpu-bun
-      '@eldritch-engine/plugin-renderer-3d-core':
-        specifier: workspace:*
-        version: link:../src/engine/plugins/renderer/renderer-3d-core
+        version: link:../src/engine/plugins/renderer/renderer-core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../src/shared/packages/reflect
@@ -111,21 +109,24 @@ importers:
         specifier: workspace:*
         version: link:../src/shared/packages/utils
     devDependencies:
-      '@eldritch-engine/builder':
+      '@eldritch-engine/builder-core':
         specifier: workspace:*
-        version: link:../src/shared/packages/builder/builder
-      '@eldritch-engine/builder-unplugin':
+        version: link:../src/shared/packages/builder/builder-core
+      '@eldritch-engine/builder-core-unplugin':
         specifier: workspace:*
-        version: link:../src/shared/packages/builder/builder-unplugin
+        version: link:../src/shared/packages/builder/builder-core-unplugin
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../src/shared/packages/tsconfig
-      esbuild:
-        specifier: 0.25.10
-        version: 0.25.10
 
   src/engine/packages/benchmarks:
     dependencies:
+      '@eldritch-engine/ecs-core':
+        specifier: workspace:*
+        version: link:../ecs/ecs-core
+      '@eldritch-engine/ecs-storage-backend-archetype':
+        specifier: workspace:*
+        version: link:../ecs/backends/ecs-storage-backend-archetype
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../guerrero/guerrero-core
@@ -138,28 +139,93 @@ importers:
       '@eldritch-engine/type-utils':
         specifier: workspace:*
         version: link:../../../shared/packages/type-utils
+      '@eldritch-engine/utils':
+        specifier: workspace:*
+        version: link:../../../shared/packages/utils
       '@swc/core':
-        specifier: ^1.13.20
-        version: 1.13.20
+        specifier: ^1.15.18
+        version: 1.15.18
       mitata:
         specifier: ^1.0.34
         version: 1.0.34
     devDependencies:
-      '@eldritch-engine/builder':
+      '@eldritch-engine/builder-core':
         specifier: workspace:*
-        version: link:../../../shared/packages/builder/builder
+        version: link:../../../shared/packages/builder/builder-core
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../shared/packages/tsconfig
+
+  src/engine/packages/ecs/backends/ecs-storage-backend-archetype:
+    dependencies:
+      '@eldritch-engine/ecs-core':
+        specifier: workspace:*
+        version: link:../../ecs-core
+      '@eldritch-engine/guerrero-core':
+        specifier: workspace:*
+        version: link:../../../guerrero/guerrero-core
+      '@eldritch-engine/logger-core':
+        specifier: workspace:*
+        version: link:../../../../../shared/packages/logger/logger-core
+      '@eldritch-engine/reflect':
+        specifier: workspace:*
+        version: link:../../../../../shared/packages/reflect
+      '@eldritch-engine/type-utils':
+        specifier: workspace:*
+        version: link:../../../../../shared/packages/type-utils
+      '@eldritch-engine/utils':
+        specifier: workspace:*
+        version: link:../../../../../shared/packages/utils
+    devDependencies:
+      '@eldritch-engine/ecs-tests':
+        specifier: workspace:*
+        version: link:../../ecs-tests
+      '@eldritch-engine/test':
+        specifier: workspace:*
+        version: link:../../../../../shared/packages/test
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../../../../../shared/packages/tsconfig
+
+  src/engine/packages/ecs/backends/ecs-storage-backend-archetype-tests:
+    dependencies:
+      '@eldritch-engine/ecs-core':
+        specifier: workspace:*
+        version: link:../../ecs-core
+      '@eldritch-engine/ecs-storage-backend-archetype':
+        specifier: workspace:*
+        version: link:../ecs-storage-backend-archetype
+      '@eldritch-engine/guerrero-core':
+        specifier: workspace:*
+        version: link:../../../guerrero/guerrero-core
+      '@eldritch-engine/logger-core':
+        specifier: workspace:*
+        version: link:../../../../../shared/packages/logger/logger-core
+      '@eldritch-engine/type-utils':
+        specifier: workspace:*
+        version: link:../../../../../shared/packages/type-utils
+      '@eldritch-engine/utils':
+        specifier: workspace:*
+        version: link:../../../../../shared/packages/utils
+    devDependencies:
+      '@eldritch-engine/ecs-tests':
+        specifier: workspace:*
+        version: link:../../ecs-tests
+      '@eldritch-engine/test':
+        specifier: workspace:*
+        version: link:../../../../../shared/packages/test
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../../../../../shared/packages/tsconfig
 
   src/engine/packages/ecs/ecs-core:
     dependencies:
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../../guerrero/guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -170,74 +236,28 @@ importers:
         specifier: workspace:*
         version: link:../../../../shared/packages/utils
     devDependencies:
+      '@eldritch-engine/ecs-core-tddi':
+        specifier: workspace:*
+        version: link:../ecs-core-tddi
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
+      '@swc/core':
+        specifier: ^1.15.18
+        version: 1.15.18
 
-  src/engine/packages/ecs/ecs-storage-backend-archetype:
+  src/engine/packages/ecs/ecs-core-tddi:
     dependencies:
-      '@eldritch-engine/ecs-core':
-        specifier: workspace:*
-        version: link:../ecs-core
-      '@eldritch-engine/logger':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/logger
-      '@eldritch-engine/reflect':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/reflect
       '@eldritch-engine/type-utils':
         specifier: workspace:*
         version: link:../../../../shared/packages/type-utils
-      '@eldritch-engine/utils':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/utils
+      '@swc/core':
+        specifier: ^1.15.18
+        version: 1.15.18
     devDependencies:
-      '@eldritch-engine/ecs-tests':
-        specifier: workspace:*
-        version: link:../ecs-tests
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
-
-  src/engine/packages/ecs/ecs-storage-backend-flcs:
-    dependencies:
-      '@eldritch-engine/ecs-core':
-        specifier: workspace:*
-        version: link:../ecs-core
-      '@eldritch-engine/guerrero-core':
-        specifier: workspace:*
-        version: link:../../guerrero/guerrero-core
-      '@eldritch-engine/guerrero-core-strategy-soa':
-        specifier: workspace:*
-        version: link:../../guerrero/guerrero-core-strategy-soa
-      '@eldritch-engine/logger':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/logger
-      '@eldritch-engine/reflect':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/reflect
-      '@eldritch-engine/type-utils':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/type-utils
-      '@eldritch-engine/utils':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/utils
-    devDependencies:
-      '@eldritch-engine/ecs-tests':
-        specifier: workspace:*
-        version: link:../ecs-tests
-      '@eldritch-engine/tsconfig':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
   src/engine/packages/ecs/ecs-tests:
     dependencies:
@@ -247,9 +267,9 @@ importers:
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../../guerrero/guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -260,18 +280,18 @@ importers:
         specifier: workspace:*
         version: link:../../../../shared/packages/utils
     devDependencies:
+      '@eldritch-engine/test':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/test
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
   src/engine/packages/guerrero/guerrero-core:
     dependencies:
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -282,24 +302,24 @@ importers:
         specifier: workspace:*
         version: link:../../../../shared/packages/utils
       '@swc/core':
-        specifier: ^1.13.20
-        version: 1.13.20
+        specifier: ^1.15.18
+        version: 1.15.18
     devDependencies:
+      '@eldritch-engine/test':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/test
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
   src/engine/packages/guerrero/guerrero-core-strategy-aos:
     dependencies:
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -310,24 +330,24 @@ importers:
         specifier: workspace:*
         version: link:../../../../shared/packages/utils
       '@swc/core':
-        specifier: ^1.13.20
-        version: 1.13.20
+        specifier: ^1.15.18
+        version: 1.15.18
     devDependencies:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
-  src/engine/packages/guerrero/guerrero-core-strategy-native:
+  src/engine/packages/guerrero/guerrero-core-strategy-aos-tests:
     dependencies:
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/guerrero-core-strategy-aos':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../guerrero-core-strategy-aos
+      '@eldritch-engine/logger-core':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -338,24 +358,24 @@ importers:
         specifier: workspace:*
         version: link:../../../../shared/packages/utils
       '@swc/core':
-        specifier: ^1.13.20
-        version: 1.13.20
+        specifier: ^1.15.18
+        version: 1.15.18
     devDependencies:
+      '@eldritch-engine/test':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/test
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
-  src/engine/packages/guerrero/guerrero-core-strategy-soa:
+  src/engine/packages/guerrero/guerrero-core-strategy-native-legacy:
     dependencies:
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -366,24 +386,24 @@ importers:
         specifier: workspace:*
         version: link:../../../../shared/packages/utils
       '@swc/core':
-        specifier: ^1.13.20
-        version: 1.13.20
+        specifier: ^1.15.18
+        version: 1.15.18
     devDependencies:
+      '@eldritch-engine/test':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/test
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
   src/engine/packages/math:
     dependencies:
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../guerrero/guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../shared/packages/logger
+        version: link:../../../shared/packages/logger/logger-core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../shared/packages/reflect
@@ -394,21 +414,165 @@ importers:
         specifier: workspace:*
         version: link:../../../shared/packages/utils
     devDependencies:
+      '@eldritch-engine/test':
+        specifier: workspace:*
+        version: link:../../../shared/packages/test
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
+
+  src/engine/packages/montenegro/montenegro:
+    dependencies:
+      '@eldritch-engine/builder-core-unplugin':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/builder/builder-core-unplugin
+      '@eldritch-engine/guerrero-core':
+        specifier: workspace:*
+        version: link:../../guerrero/guerrero-core
+      '@eldritch-engine/montenegro-guerrero-strategy':
+        specifier: workspace:*
+        version: link:../montenegro-guerrero-strategy
+      '@eldritch-engine/montenegro-meitte':
+        specifier: workspace:*
+        version: link:../montenegro-meitte
+      '@eldritch-engine/type-utils':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/type-utils
+      '@eldritch-engine/utils':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/utils
+      '@swc/core':
+        specifier: ^1.15.18
+        version: 1.15.18
+    devDependencies:
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/tsconfig
+
+  src/engine/packages/montenegro/montenegro-guerrero-strategy:
+    dependencies:
+      '@eldritch-engine/guerrero-core':
+        specifier: workspace:*
+        version: link:../../guerrero/guerrero-core
+      '@eldritch-engine/logger-core':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/logger/logger-core
+      '@eldritch-engine/reflect':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/reflect
+      '@eldritch-engine/type-utils':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/type-utils
+      '@eldritch-engine/utils':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/utils
+      '@swc/core':
+        specifier: ^1.15.18
+        version: 1.15.18
+    devDependencies:
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/tsconfig
+
+  src/engine/packages/montenegro/montenegro-guerrero-strategy-tests:
+    dependencies:
+      '@eldritch-engine/guerrero-core':
+        specifier: workspace:*
+        version: link:../../guerrero/guerrero-core
+      '@eldritch-engine/logger-core':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/logger/logger-core
+      '@eldritch-engine/montenegro-guerrero-strategy':
+        specifier: workspace:*
+        version: link:../montenegro-guerrero-strategy
+      '@eldritch-engine/reflect':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/reflect
+      '@eldritch-engine/type-utils':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/type-utils
+      '@eldritch-engine/utils':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/utils
+      '@swc/core':
+        specifier: ^1.15.18
+        version: 1.15.18
+    devDependencies:
+      '@eldritch-engine/test':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/test
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/tsconfig
+
+  src/engine/packages/montenegro/montenegro-highlighter:
+    dependencies:
+      '@eldritch-engine/logger-core':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/logger/logger-core
+      '@eldritch-engine/type-utils':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/type-utils
+      '@eldritch-engine/utils':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/utils
+    devDependencies:
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/tsconfig
+
+  src/engine/packages/montenegro/montenegro-meitte:
+    dependencies:
+      '@eldritch-engine/logger-core':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/logger/logger-core
+      '@eldritch-engine/montenegro-highlighter':
+        specifier: workspace:*
+        version: link:../montenegro-highlighter
+      '@eldritch-engine/type-utils':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/type-utils
+      '@eldritch-engine/utils':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/utils
+    devDependencies:
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/tsconfig
+
+  src/engine/packages/montenegro/montenegro-tests:
+    dependencies:
+      '@eldritch-engine/builder-core-unplugin':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/builder/builder-core-unplugin
+      '@eldritch-engine/guerrero-core':
+        specifier: workspace:*
+        version: link:../../guerrero/guerrero-core
+      '@eldritch-engine/montenegro':
+        specifier: workspace:*
+        version: link:../montenegro
+      '@eldritch-engine/type-utils':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/type-utils
+      '@eldritch-engine/utils':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/utils
+      '@swc/core':
+        specifier: ^1.15.18
+        version: 1.15.18
+    devDependencies:
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/tsconfig
 
   src/engine/plugins/assets/assets-adapter-browser:
     dependencies:
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
         version: link:../../../packages/ecs/ecs-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/plugin-assets-core':
         specifier: workspace:*
         version: link:../assets-core
@@ -428,15 +592,12 @@ importers:
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
         version: link:../../../packages/ecs/ecs-core
-      '@eldritch-engine/filesystem':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/filesystem
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -447,18 +608,15 @@ importers:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
   src/engine/plugins/assets/assets-core-edppf:
     dependencies:
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
         version: link:../../../packages/ecs/ecs-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/plugin-assets-core':
         specifier: workspace:*
         version: link:../assets-core
@@ -475,9 +633,6 @@ importers:
 
   src/engine/plugins/audio/audio-adapter-browser:
     dependencies:
-      '@eldritch-engine/core-3d':
-        specifier: workspace:*
-        version: link:../../core/core-3d
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
         version: link:../../../packages/ecs/ecs-core
@@ -490,6 +645,9 @@ importers:
       '@eldritch-engine/plugin-audio-core':
         specifier: workspace:*
         version: link:../audio-core
+      '@eldritch-engine/plugin-core':
+        specifier: workspace:*
+        version: link:../../core/core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -500,15 +658,9 @@ importers:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
   src/engine/plugins/audio/audio-adapter-bun:
     dependencies:
-      '@eldritch-engine/core-3d':
-        specifier: workspace:*
-        version: link:../../core/core-3d
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
         version: link:../../../packages/ecs/ecs-core
@@ -521,6 +673,9 @@ importers:
       '@eldritch-engine/plugin-audio-core':
         specifier: workspace:*
         version: link:../audio-core
+      '@eldritch-engine/plugin-core':
+        specifier: workspace:*
+        version: link:../../core/core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -531,15 +686,9 @@ importers:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
   src/engine/plugins/audio/audio-core:
     dependencies:
-      '@eldritch-engine/core-3d':
-        specifier: workspace:*
-        version: link:../../core/core-3d
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
         version: link:../../../packages/ecs/ecs-core
@@ -549,6 +698,9 @@ importers:
       '@eldritch-engine/math':
         specifier: workspace:*
         version: link:../../../packages/math
+      '@eldritch-engine/plugin-core':
+        specifier: workspace:*
+        version: link:../../core/core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -559,27 +711,24 @@ importers:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
   src/engine/plugins/collision/collision-aabb-2d:
     dependencies:
-      '@eldritch-engine/core-2d':
-        specifier: workspace:*
-        version: link:../../core/core-2d
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
         version: link:../../../packages/ecs/ecs-core
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/math':
         specifier: workspace:*
         version: link:../../../packages/math
+      '@eldritch-engine/plugin-core':
+        specifier: workspace:*
+        version: link:../../core/core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -590,27 +739,24 @@ importers:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
   src/engine/plugins/collision/collision-aabb-3d:
     dependencies:
-      '@eldritch-engine/core-3d':
-        specifier: workspace:*
-        version: link:../../core/core-3d
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
         version: link:../../../packages/ecs/ecs-core
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/math':
         specifier: workspace:*
         version: link:../../../packages/math
+      '@eldritch-engine/plugin-core':
+        specifier: workspace:*
+        version: link:../../core/core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -621,27 +767,24 @@ importers:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
   src/engine/plugins/collision/collision-obb-2d:
     dependencies:
-      '@eldritch-engine/core-2d':
-        specifier: workspace:*
-        version: link:../../core/core-2d
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
         version: link:../../../packages/ecs/ecs-core
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/math':
         specifier: workspace:*
         version: link:../../../packages/math
+      '@eldritch-engine/plugin-core':
+        specifier: workspace:*
+        version: link:../../core/core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -652,27 +795,24 @@ importers:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
   src/engine/plugins/collision/collision-obb-3d:
     dependencies:
-      '@eldritch-engine/core-3d':
-        specifier: workspace:*
-        version: link:../../core/core-3d
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
         version: link:../../../packages/ecs/ecs-core
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/math':
         specifier: workspace:*
         version: link:../../../packages/math
+      '@eldritch-engine/plugin-core':
+        specifier: workspace:*
+        version: link:../../core/core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -683,11 +823,8 @@ importers:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
-  src/engine/plugins/core/core-2d:
+  src/engine/plugins/core/core:
     dependencies:
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
@@ -695,37 +832,9 @@ importers:
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/math':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../packages/math
-      '@eldritch-engine/reflect':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/reflect
-      '@eldritch-engine/type-utils':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/type-utils
-      '@eldritch-engine/utils':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/utils
-    devDependencies:
-      '@eldritch-engine/tsconfig':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
-
-  src/engine/plugins/core/core-3d:
-    dependencies:
-      '@eldritch-engine/ecs-core':
-        specifier: workspace:*
-        version: link:../../../packages/ecs/ecs-core
-      '@eldritch-engine/guerrero-core':
-        specifier: workspace:*
-        version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/math':
         specifier: workspace:*
         version: link:../../../packages/math
@@ -742,37 +851,87 @@ importers:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
-  src/engine/plugins/edict:
+  src/engine/plugins/core/core-tests:
     dependencies:
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
-        version: link:../../packages/ecs/ecs-core
+        version: link:../../../packages/ecs/ecs-core
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
-        version: link:../../packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
+        version: link:../../../packages/guerrero/guerrero-core
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/reflect':
         specifier: workspace:*
-        version: link:../../../shared/packages/reflect
+        version: link:../../../../shared/packages/reflect
       '@eldritch-engine/type-utils':
         specifier: workspace:*
-        version: link:../../../shared/packages/type-utils
+        version: link:../../../../shared/packages/type-utils
+      '@eldritch-engine/utils':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/utils
     devDependencies:
       '@eldritch-engine/ecs-storage-backend-archetype':
         specifier: workspace:*
-        version: link:../../packages/ecs/ecs-storage-backend-archetype
+        version: link:../../../packages/ecs/backends/ecs-storage-backend-archetype
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
-        version: link:../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
+        version: link:../../../../shared/packages/tsconfig
+
+  src/engine/plugins/edict/edict:
+    dependencies:
+      '@eldritch-engine/ecs-core':
+        specifier: workspace:*
+        version: link:../../../packages/ecs/ecs-core
+      '@eldritch-engine/guerrero-core':
+        specifier: workspace:*
+        version: link:../../../packages/guerrero/guerrero-core
+      '@eldritch-engine/logger-core':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/logger/logger-core
+      '@eldritch-engine/reflect':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/reflect
+      '@eldritch-engine/type-utils':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/type-utils
+    devDependencies:
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/tsconfig
+
+  src/engine/plugins/edict/edict-tests:
+    dependencies:
+      '@eldritch-engine/ecs-core':
+        specifier: workspace:*
+        version: link:../../../packages/ecs/ecs-core
+      '@eldritch-engine/guerrero-core':
+        specifier: workspace:*
+        version: link:../../../packages/guerrero/guerrero-core
+      '@eldritch-engine/logger-core':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/logger/logger-core
+      '@eldritch-engine/plugin-edict':
+        specifier: workspace:*
+        version: link:../edict
+      '@eldritch-engine/reflect':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/reflect
+      '@eldritch-engine/type-utils':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/type-utils
+    devDependencies:
+      '@eldritch-engine/ecs-storage-backend-archetype':
+        specifier: workspace:*
+        version: link:../../../packages/ecs/backends/ecs-storage-backend-archetype
+      '@eldritch-engine/test':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/test
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/tsconfig
 
   src/engine/plugins/input/input-adapter-browser:
     dependencies:
@@ -782,9 +941,9 @@ importers:
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/math':
         specifier: workspace:*
         version: link:../../../packages/math
@@ -801,9 +960,6 @@ importers:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
   src/engine/plugins/input/input-adapter-bun:
     dependencies:
@@ -829,9 +985,6 @@ importers:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
   src/engine/plugins/input/input-core:
     dependencies:
@@ -841,9 +994,9 @@ importers:
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/math':
         specifier: workspace:*
         version: link:../../../packages/math
@@ -854,36 +1007,67 @@ importers:
         specifier: workspace:*
         version: link:../../../../shared/packages/type-utils
     devDependencies:
+      '@eldritch-engine/ecs-storage-backend-archetype':
+        specifier: workspace:*
+        version: link:../../../packages/ecs/backends/ecs-storage-backend-archetype
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
-  src/engine/plugins/renderer/renderer-2d-adapter-webgpu:
+  src/engine/plugins/input/input-core-tests:
     dependencies:
-      '@eldritch-engine/core-2d':
-        specifier: workspace:*
-        version: link:../../core/core-2d
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
         version: link:../../../packages/ecs/ecs-core
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/math':
         specifier: workspace:*
         version: link:../../../packages/math
-      '@eldritch-engine/plugin-renderer-2d-core':
+      '@eldritch-engine/plugin-input-core':
         specifier: workspace:*
-        version: link:../renderer-2d-core
-      '@eldritch-engine/plugin-renderer-adapter-webgpu-core':
+        version: link:../input-core
+      '@eldritch-engine/reflect':
         specifier: workspace:*
-        version: link:../renderer-adapter-webgpu-core
+        version: link:../../../../shared/packages/reflect
+      '@eldritch-engine/type-utils':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/type-utils
+    devDependencies:
+      '@eldritch-engine/ecs-storage-backend-archetype':
+        specifier: workspace:*
+        version: link:../../../packages/ecs/backends/ecs-storage-backend-archetype
+      '@eldritch-engine/test':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/test
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/tsconfig
+
+  src/engine/plugins/renderer/renderer-adapter-webgpu:
+    dependencies:
+      '@eldritch-engine/ecs-core':
+        specifier: workspace:*
+        version: link:../../../packages/ecs/ecs-core
+      '@eldritch-engine/guerrero-core':
+        specifier: workspace:*
+        version: link:../../../packages/guerrero/guerrero-core
+      '@eldritch-engine/logger-core':
+        specifier: workspace:*
+        version: link:../../../../shared/packages/logger/logger-core
+      '@eldritch-engine/math':
+        specifier: workspace:*
+        version: link:../../../packages/math
+      '@eldritch-engine/plugin-core':
+        specifier: workspace:*
+        version: link:../../core/core
+      '@eldritch-engine/plugin-renderer-core':
+        specifier: workspace:*
+        version: link:../renderer-core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -895,35 +1079,32 @@ importers:
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
       '@webgpu/types':
-        specifier: ^0.1.65
-        version: 0.1.65
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
+        specifier: ^0.1.69
+        version: 0.1.69
 
-  src/engine/plugins/renderer/renderer-2d-adapter-webgpu-browser:
+  src/engine/plugins/renderer/renderer-adapter-webgpu-browser:
     dependencies:
-      '@eldritch-engine/core-2d':
-        specifier: workspace:*
-        version: link:../../core/core-2d
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
         version: link:../../../packages/ecs/ecs-core
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/math':
         specifier: workspace:*
         version: link:../../../packages/math
-      '@eldritch-engine/plugin-renderer-2d-adapter-webgpu':
+      '@eldritch-engine/plugin-core':
         specifier: workspace:*
-        version: link:../renderer-2d-adapter-webgpu
-      '@eldritch-engine/plugin-renderer-2d-core':
+        version: link:../../core/core
+      '@eldritch-engine/plugin-renderer-adapter-webgpu':
         specifier: workspace:*
-        version: link:../renderer-2d-core
+        version: link:../renderer-adapter-webgpu
+      '@eldritch-engine/plugin-renderer-core':
+        specifier: workspace:*
+        version: link:../renderer-core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -934,33 +1115,30 @@ importers:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
-  src/engine/plugins/renderer/renderer-2d-adapter-webgpu-bun:
+  src/engine/plugins/renderer/renderer-adapter-webgpu-bun:
     dependencies:
-      '@eldritch-engine/core-2d':
-        specifier: workspace:*
-        version: link:../../core/core-2d
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
         version: link:../../../packages/ecs/ecs-core
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/math':
         specifier: workspace:*
         version: link:../../../packages/math
-      '@eldritch-engine/plugin-renderer-2d-adapter-webgpu':
+      '@eldritch-engine/plugin-core':
         specifier: workspace:*
-        version: link:../renderer-2d-adapter-webgpu
-      '@eldritch-engine/plugin-renderer-2d-core':
+        version: link:../../core/core
+      '@eldritch-engine/plugin-renderer-adapter-webgpu':
         specifier: workspace:*
-        version: link:../renderer-2d-core
+        version: link:../renderer-adapter-webgpu
+      '@eldritch-engine/plugin-renderer-core':
+        specifier: workspace:*
+        version: link:../renderer-core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -971,15 +1149,9 @@ importers:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
-  src/engine/plugins/renderer/renderer-2d-core:
+  src/engine/plugins/renderer/renderer-core:
     dependencies:
-      '@eldritch-engine/core-2d':
-        specifier: workspace:*
-        version: link:../../core/core-2d
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
         version: link:../../../packages/ecs/ecs-core
@@ -989,6 +1161,9 @@ importers:
       '@eldritch-engine/math':
         specifier: workspace:*
         version: link:../../../packages/math
+      '@eldritch-engine/plugin-core':
+        specifier: workspace:*
+        version: link:../../core/core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../../../shared/packages/reflect
@@ -999,11 +1174,8 @@ importers:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
-  src/engine/plugins/renderer/renderer-2d-ui:
+  src/engine/plugins/renderer/renderer-ui:
     dependencies:
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
@@ -1011,9 +1183,9 @@ importers:
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../../../shared/packages/logger
+        version: link:../../../../shared/packages/logger/logger-core
       '@eldritch-engine/math':
         specifier: workspace:*
         version: link:../../../packages/math
@@ -1027,225 +1199,46 @@ importers:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
-  src/engine/plugins/renderer/renderer-3d-adapter-webgpu:
+  src/shared/packages/builder/builder-core:
     dependencies:
-      '@eldritch-engine/core-3d':
+      '@eldritch-engine/builder-core-ifdef':
         specifier: workspace:*
-        version: link:../../core/core-3d
-      '@eldritch-engine/ecs-core':
-        specifier: workspace:*
-        version: link:../../../packages/ecs/ecs-core
-      '@eldritch-engine/guerrero-core':
-        specifier: workspace:*
-        version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/logger
-      '@eldritch-engine/math':
-        specifier: workspace:*
-        version: link:../../../packages/math
-      '@eldritch-engine/plugin-renderer-3d-core':
-        specifier: workspace:*
-        version: link:../renderer-3d-core
-      '@eldritch-engine/plugin-renderer-adapter-webgpu-core':
-        specifier: workspace:*
-        version: link:../renderer-adapter-webgpu-core
-      '@eldritch-engine/reflect':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/reflect
-      '@eldritch-engine/type-utils':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/type-utils
-    devDependencies:
-      '@eldritch-engine/tsconfig':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/tsconfig
-      '@webgpu/types':
-        specifier: ^0.1.65
-        version: 0.1.65
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
-
-  src/engine/plugins/renderer/renderer-3d-adapter-webgpu-browser:
-    dependencies:
-      '@eldritch-engine/core-3d':
-        specifier: workspace:*
-        version: link:../../core/core-3d
-      '@eldritch-engine/ecs-core':
-        specifier: workspace:*
-        version: link:../../../packages/ecs/ecs-core
-      '@eldritch-engine/guerrero-core':
-        specifier: workspace:*
-        version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/logger
-      '@eldritch-engine/math':
-        specifier: workspace:*
-        version: link:../../../packages/math
-      '@eldritch-engine/plugin-renderer-3d-adapter-webgpu':
-        specifier: workspace:*
-        version: link:../renderer-3d-adapter-webgpu
-      '@eldritch-engine/plugin-renderer-3d-core':
-        specifier: workspace:*
-        version: link:../renderer-3d-core
-      '@eldritch-engine/reflect':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/reflect
-      '@eldritch-engine/type-utils':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/type-utils
-    devDependencies:
-      '@eldritch-engine/tsconfig':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
-
-  src/engine/plugins/renderer/renderer-3d-adapter-webgpu-bun:
-    dependencies:
-      '@eldritch-engine/core-3d':
-        specifier: workspace:*
-        version: link:../../core/core-3d
-      '@eldritch-engine/ecs-core':
-        specifier: workspace:*
-        version: link:../../../packages/ecs/ecs-core
-      '@eldritch-engine/guerrero-core':
-        specifier: workspace:*
-        version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/logger
-      '@eldritch-engine/math':
-        specifier: workspace:*
-        version: link:../../../packages/math
-      '@eldritch-engine/plugin-renderer-3d-adapter-webgpu':
-        specifier: workspace:*
-        version: link:../renderer-3d-adapter-webgpu
-      '@eldritch-engine/plugin-renderer-3d-core':
-        specifier: workspace:*
-        version: link:../renderer-3d-core
-      '@eldritch-engine/reflect':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/reflect
-      '@eldritch-engine/type-utils':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/type-utils
-    devDependencies:
-      '@eldritch-engine/tsconfig':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
-
-  src/engine/plugins/renderer/renderer-3d-core:
-    dependencies:
-      '@eldritch-engine/core-3d':
-        specifier: workspace:*
-        version: link:../../core/core-3d
-      '@eldritch-engine/ecs-core':
-        specifier: workspace:*
-        version: link:../../../packages/ecs/ecs-core
-      '@eldritch-engine/guerrero-core':
-        specifier: workspace:*
-        version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/math':
-        specifier: workspace:*
-        version: link:../../../packages/math
-      '@eldritch-engine/reflect':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/reflect
-      '@eldritch-engine/type-utils':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/type-utils
-    devDependencies:
-      '@eldritch-engine/tsconfig':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
-
-  src/engine/plugins/renderer/renderer-adapter-webgpu-core:
-    dependencies:
-      '@eldritch-engine/ecs-core':
-        specifier: workspace:*
-        version: link:../../../packages/ecs/ecs-core
-      '@eldritch-engine/guerrero-core':
-        specifier: workspace:*
-        version: link:../../../packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/logger
-      '@eldritch-engine/math':
-        specifier: workspace:*
-        version: link:../../../packages/math
-      '@eldritch-engine/reflect':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/reflect
-      '@eldritch-engine/type-utils':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/type-utils
-      wesl:
-        specifier: ^0.6.9
-        version: 0.6.9
-    devDependencies:
-      '@eldritch-engine/tsconfig':
-        specifier: workspace:*
-        version: link:../../../../shared/packages/tsconfig
-      '@webgpu/types':
-        specifier: ^0.1.65
-        version: 0.1.65
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
-
-  src/shared/packages/builder/builder:
-    dependencies:
+        version: link:../builder-core-ifdef
       '@eldritch-engine/builder-core-tddi':
         specifier: workspace:*
         version: link:../builder-core-tddi
-      '@eldritch-engine/builder-unplugin':
+      '@eldritch-engine/builder-core-unplugin':
         specifier: workspace:*
-        version: link:../builder-unplugin
+        version: link:../builder-core-unplugin
+      '@eldritch-engine/guerrero-core':
+        specifier: workspace:*
+        version: link:../../../../engine/packages/guerrero/guerrero-core
       '@eldritch-engine/guerrero-core-strategy-aos':
         specifier: workspace:*
         version: link:../../../../engine/packages/guerrero/guerrero-core-strategy-aos
-      '@eldritch-engine/guerrero-core-strategy-native':
+      '@eldritch-engine/guerrero-core-strategy-native-legacy':
         specifier: workspace:*
-        version: link:../../../../engine/packages/guerrero/guerrero-core-strategy-native
-      '@eldritch-engine/guerrero-core-strategy-soa':
-        specifier: workspace:*
-        version: link:../../../../engine/packages/guerrero/guerrero-core-strategy-soa
+        version: link:../../../../engine/packages/guerrero/guerrero-core-strategy-native-legacy
       '@eldritch-engine/type-utils':
         specifier: workspace:*
         version: link:../../type-utils
       '@swc/core':
-        specifier: ^1.13.20
-        version: 1.13.20
+        specifier: ^1.15.18
+        version: 1.15.18
       esbuild:
-        specifier: 0.25.10
-        version: 0.25.10
+        specifier: 0.27.3
+        version: 0.27.3
     devDependencies:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
   src/shared/packages/builder/builder-core-ifdef:
     dependencies:
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../logger
+        version: link:../../logger/logger-core
       '@eldritch-engine/type-utils':
         specifier: workspace:*
         version: link:../../type-utils
@@ -1253,21 +1246,21 @@ importers:
         specifier: workspace:*
         version: link:../../utils
     devDependencies:
+      '@eldritch-engine/test':
+        specifier: workspace:*
+        version: link:../../test
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
   src/shared/packages/builder/builder-core-logger-filter:
     dependencies:
       '@eldritch-engine/builder-core-logger-namespace':
         specifier: workspace:*
         version: link:../builder-core-logger-namespace
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../logger
+        version: link:../../logger/logger-core
       '@eldritch-engine/type-utils':
         specifier: workspace:*
         version: link:../../type-utils
@@ -1275,21 +1268,21 @@ importers:
         specifier: workspace:*
         version: link:../../utils
       '@swc/core':
-        specifier: ^1.13.20
-        version: 1.13.20
+        specifier: ^1.15.18
+        version: 1.15.18
     devDependencies:
+      '@eldritch-engine/test':
+        specifier: workspace:*
+        version: link:../../test
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
   src/shared/packages/builder/builder-core-logger-namespace:
     dependencies:
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../logger
+        version: link:../../logger/logger-core
       '@eldritch-engine/type-utils':
         specifier: workspace:*
         version: link:../../type-utils
@@ -1297,15 +1290,15 @@ importers:
         specifier: workspace:*
         version: link:../../utils
       '@swc/core':
-        specifier: ^1.13.20
-        version: 1.13.20
+        specifier: ^1.15.18
+        version: 1.15.18
     devDependencies:
+      '@eldritch-engine/test':
+        specifier: workspace:*
+        version: link:../../test
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
   src/shared/packages/builder/builder-core-mangler:
     dependencies:
@@ -1313,9 +1306,34 @@ importers:
         specifier: workspace:*
         version: link:../../type-utils
       '@swc/core':
-        specifier: ^1.13.20
-        version: 1.13.20
+        specifier: ^1.15.18
+        version: 1.15.18
     devDependencies:
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../../tsconfig
+
+  src/shared/packages/builder/builder-core-middleware-runner:
+    dependencies:
+      '@eldritch-engine/builder-core-logger-namespace':
+        specifier: workspace:*
+        version: link:../builder-core-logger-namespace
+      '@eldritch-engine/logger-core':
+        specifier: workspace:*
+        version: link:../../logger/logger-core
+      '@eldritch-engine/type-utils':
+        specifier: workspace:*
+        version: link:../../type-utils
+      '@eldritch-engine/utils':
+        specifier: workspace:*
+        version: link:../../utils
+      '@swc/core':
+        specifier: ^1.15.18
+        version: 1.15.18
+    devDependencies:
+      '@eldritch-engine/test':
+        specifier: workspace:*
+        version: link:../../test
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../tsconfig
@@ -1325,9 +1343,12 @@ importers:
       '@eldritch-engine/ecs-core':
         specifier: workspace:*
         version: link:../../../../engine/packages/ecs/ecs-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/guerrero-core':
         specifier: workspace:*
-        version: link:../../logger
+        version: link:../../../../engine/packages/guerrero/guerrero-core
+      '@eldritch-engine/logger-core':
+        specifier: workspace:*
+        version: link:../../logger/logger-core
       '@eldritch-engine/reflect':
         specifier: workspace:*
         version: link:../../reflect
@@ -1338,20 +1359,20 @@ importers:
         specifier: workspace:*
         version: link:../../utils
       '@swc/core':
-        specifier: 1.13.20
-        version: 1.13.20
+        specifier: 1.15.18
+        version: 1.15.18
       unplugin:
-        specifier: 2.3.10
-        version: 2.3.10
+        specifier: 3.0.0
+        version: 3.0.0
     devDependencies:
+      '@eldritch-engine/test':
+        specifier: workspace:*
+        version: link:../../test
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../../tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
-  src/shared/packages/builder/builder-unplugin:
+  src/shared/packages/builder/builder-core-unplugin:
     dependencies:
       '@eldritch-engine/builder-core-ifdef':
         specifier: workspace:*
@@ -1365,15 +1386,18 @@ importers:
       '@eldritch-engine/builder-core-mangler':
         specifier: workspace:*
         version: link:../builder-core-mangler
+      '@eldritch-engine/builder-core-middleware-runner':
+        specifier: workspace:*
+        version: link:../builder-core-middleware-runner
       '@eldritch-engine/builder-core-tddi':
         specifier: workspace:*
         version: link:../builder-core-tddi
       '@eldritch-engine/guerrero-core':
         specifier: workspace:*
         version: link:../../../../engine/packages/guerrero/guerrero-core
-      '@eldritch-engine/logger':
+      '@eldritch-engine/logger-core':
         specifier: workspace:*
-        version: link:../../logger
+        version: link:../../logger/logger-core
       '@eldritch-engine/type-utils':
         specifier: workspace:*
         version: link:../../type-utils
@@ -1381,11 +1405,11 @@ importers:
         specifier: workspace:*
         version: link:../../utils
       '@swc/core':
-        specifier: ^1.13.20
-        version: 1.13.20
+        specifier: ^1.15.18
+        version: 1.15.18
       unplugin:
-        specifier: ^2.3.10
-        version: 2.3.10
+        specifier: ^3.0.0
+        version: 3.0.0
     devDependencies:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
@@ -1394,36 +1418,94 @@ importers:
         specifier: ^1.0.34
         version: 1.0.34
 
-  src/shared/packages/filesystem:
+  src/shared/packages/filesystem/filesystem:
     dependencies:
+      '@eldritch-engine/type-utils':
+        specifier: workspace:*
+        version: link:../../type-utils
+    devDependencies:
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../../tsconfig
+
+  src/shared/packages/filesystem/filesystem-adapter-browser-indexeddb:
+    dependencies:
+      '@eldritch-engine/filesystem':
+        specifier: workspace:*
+        version: link:../filesystem
+      '@eldritch-engine/type-utils':
+        specifier: workspace:*
+        version: link:../../type-utils
+      '@eldritch-engine/utils':
+        specifier: workspace:*
+        version: link:../../utils
+    devDependencies:
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../../tsconfig
+
+  src/shared/packages/filesystem/filesystem-adapter-bun:
+    dependencies:
+      '@eldritch-engine/filesystem':
+        specifier: workspace:*
+        version: link:../filesystem
+      '@eldritch-engine/type-utils':
+        specifier: workspace:*
+        version: link:../../type-utils
+      '@eldritch-engine/utils':
+        specifier: workspace:*
+        version: link:../../utils
+    devDependencies:
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../../tsconfig
+
+  src/shared/packages/filesystem/filesystem-adapter-memory:
+    dependencies:
+      '@eldritch-engine/filesystem':
+        specifier: workspace:*
+        version: link:../filesystem
+      '@eldritch-engine/type-utils':
+        specifier: workspace:*
+        version: link:../../type-utils
+      '@eldritch-engine/utils':
+        specifier: workspace:*
+        version: link:../../utils
+    devDependencies:
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../../tsconfig
+
+  src/shared/packages/logger/logger-core:
+    dependencies:
+      '@eldritch-engine/type-utils':
+        specifier: workspace:*
+        version: link:../../type-utils
+    devDependencies:
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../../tsconfig
+
+  src/shared/packages/reflect:
+    devDependencies:
+      '@eldritch-engine/test':
+        specifier: workspace:*
+        version: link:../test
+      '@eldritch-engine/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+
+  src/shared/packages/test:
+    dependencies:
+      '@eldritch-engine/logger-core':
+        specifier: workspace:*
+        version: link:../logger/logger-core
       '@eldritch-engine/type-utils':
         specifier: workspace:*
         version: link:../type-utils
       '@eldritch-engine/utils':
         specifier: workspace:*
         version: link:../utils
-    devDependencies:
-      '@eldritch-engine/tsconfig':
-        specifier: workspace:*
-        version: link:../tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
-
-  src/shared/packages/logger:
-    dependencies:
-      '@eldritch-engine/type-utils':
-        specifier: workspace:*
-        version: link:../type-utils
-    devDependencies:
-      '@eldritch-engine/tsconfig':
-        specifier: workspace:*
-        version: link:../tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
-
-  src/shared/packages/reflect:
     devDependencies:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
@@ -1437,14 +1519,11 @@ importers:
         specifier: workspace:*
         version: link:../tsconfig
       '@swc/core':
-        specifier: ^1.13.20
-        version: 1.13.20
+        specifier: ^1.15.18
+        version: 1.15.18
 
   src/shared/packages/utils:
     dependencies:
-      '@eldritch-engine/logger':
-        specifier: workspace:*
-        version: link:../logger
       '@eldritch-engine/type-utils':
         specifier: workspace:*
         version: link:../type-utils
@@ -1452,164 +1531,161 @@ importers:
       '@eldritch-engine/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
-      mitata:
-        specifier: ^1.0.34
-        version: 1.0.34
 
 packages:
 
-  '@esbuild/aix-ppc64@0.25.10':
-    resolution: {integrity: sha512-0NFWnA+7l41irNuaSVlLfgNT12caWJVLzp5eAVhZ0z1qpxbockccEt3s+149rE64VUI3Ml2zt8Nv5JVc4QXTsw==}
+  '@esbuild/aix-ppc64@0.27.3':
+    resolution: {integrity: sha512-9fJMTNFTWZMh5qwrBItuziu834eOCUcEqymSH7pY+zoMVEZg3gcPuBNxH1EvfVYe9h0x/Ptw8KBzv7qxb7l8dg==}
     engines: {node: '>=18'}
     cpu: [ppc64]
     os: [aix]
 
-  '@esbuild/android-arm64@0.25.10':
-    resolution: {integrity: sha512-LSQa7eDahypv/VO6WKohZGPSJDq5OVOo3UoFR1E4t4Gj1W7zEQMUhI+lo81H+DtB+kP+tDgBp+M4oNCwp6kffg==}
+  '@esbuild/android-arm64@0.27.3':
+    resolution: {integrity: sha512-YdghPYUmj/FX2SYKJ0OZxf+iaKgMsKHVPF1MAq/P8WirnSpCStzKJFjOjzsW0QQ7oIAiccHdcqjbHmJxRb/dmg==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [android]
 
-  '@esbuild/android-arm@0.25.10':
-    resolution: {integrity: sha512-dQAxF1dW1C3zpeCDc5KqIYuZ1tgAdRXNoZP7vkBIRtKZPYe2xVr/d3SkirklCHudW1B45tGiUlz2pUWDfbDD4w==}
+  '@esbuild/android-arm@0.27.3':
+    resolution: {integrity: sha512-i5D1hPY7GIQmXlXhs2w8AWHhenb00+GxjxRncS2ZM7YNVGNfaMxgzSGuO8o8SJzRc/oZwU2bcScvVERk03QhzA==}
     engines: {node: '>=18'}
     cpu: [arm]
     os: [android]
 
-  '@esbuild/android-x64@0.25.10':
-    resolution: {integrity: sha512-MiC9CWdPrfhibcXwr39p9ha1x0lZJ9KaVfvzA0Wxwz9ETX4v5CHfF09bx935nHlhi+MxhA63dKRRQLiVgSUtEg==}
+  '@esbuild/android-x64@0.27.3':
+    resolution: {integrity: sha512-IN/0BNTkHtk8lkOM8JWAYFg4ORxBkZQf9zXiEOfERX/CzxW3Vg1ewAhU7QSWQpVIzTW+b8Xy+lGzdYXV6UZObQ==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [android]
 
-  '@esbuild/darwin-arm64@0.25.10':
-    resolution: {integrity: sha512-JC74bdXcQEpW9KkV326WpZZjLguSZ3DfS8wrrvPMHgQOIEIG/sPXEN/V8IssoJhbefLRcRqw6RQH2NnpdprtMA==}
+  '@esbuild/darwin-arm64@0.27.3':
+    resolution: {integrity: sha512-Re491k7ByTVRy0t3EKWajdLIr0gz2kKKfzafkth4Q8A5n1xTHrkqZgLLjFEHVD+AXdUGgQMq+Godfq45mGpCKg==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [darwin]
 
-  '@esbuild/darwin-x64@0.25.10':
-    resolution: {integrity: sha512-tguWg1olF6DGqzws97pKZ8G2L7Ig1vjDmGTwcTuYHbuU6TTjJe5FXbgs5C1BBzHbJ2bo1m3WkQDbWO2PvamRcg==}
+  '@esbuild/darwin-x64@0.27.3':
+    resolution: {integrity: sha512-vHk/hA7/1AckjGzRqi6wbo+jaShzRowYip6rt6q7VYEDX4LEy1pZfDpdxCBnGtl+A5zq8iXDcyuxwtv3hNtHFg==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [darwin]
 
-  '@esbuild/freebsd-arm64@0.25.10':
-    resolution: {integrity: sha512-3ZioSQSg1HT2N05YxeJWYR+Libe3bREVSdWhEEgExWaDtyFbbXWb49QgPvFH8u03vUPX10JhJPcz7s9t9+boWg==}
+  '@esbuild/freebsd-arm64@0.27.3':
+    resolution: {integrity: sha512-ipTYM2fjt3kQAYOvo6vcxJx3nBYAzPjgTCk7QEgZG8AUO3ydUhvelmhrbOheMnGOlaSFUoHXB6un+A7q4ygY9w==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [freebsd]
 
-  '@esbuild/freebsd-x64@0.25.10':
-    resolution: {integrity: sha512-LLgJfHJk014Aa4anGDbh8bmI5Lk+QidDmGzuC2D+vP7mv/GeSN+H39zOf7pN5N8p059FcOfs2bVlrRr4SK9WxA==}
+  '@esbuild/freebsd-x64@0.27.3':
+    resolution: {integrity: sha512-dDk0X87T7mI6U3K9VjWtHOXqwAMJBNN2r7bejDsc+j03SEjtD9HrOl8gVFByeM0aJksoUuUVU9TBaZa2rgj0oA==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [freebsd]
 
-  '@esbuild/linux-arm64@0.25.10':
-    resolution: {integrity: sha512-5luJWN6YKBsawd5f9i4+c+geYiVEw20FVW5x0v1kEMWNq8UctFjDiMATBxLvmmHA4bf7F6hTRaJgtghFr9iziQ==}
+  '@esbuild/linux-arm64@0.27.3':
+    resolution: {integrity: sha512-sZOuFz/xWnZ4KH3YfFrKCf1WyPZHakVzTiqji3WDc0BCl2kBwiJLCXpzLzUBLgmp4veFZdvN5ChW4Eq/8Fc2Fg==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [linux]
 
-  '@esbuild/linux-arm@0.25.10':
-    resolution: {integrity: sha512-oR31GtBTFYCqEBALI9r6WxoU/ZofZl962pouZRTEYECvNF/dtXKku8YXcJkhgK/beU+zedXfIzHijSRapJY3vg==}
+  '@esbuild/linux-arm@0.27.3':
+    resolution: {integrity: sha512-s6nPv2QkSupJwLYyfS+gwdirm0ukyTFNl3KTgZEAiJDd+iHZcbTPPcWCcRYH+WlNbwChgH2QkE9NSlNrMT8Gfw==}
     engines: {node: '>=18'}
     cpu: [arm]
     os: [linux]
 
-  '@esbuild/linux-ia32@0.25.10':
-    resolution: {integrity: sha512-NrSCx2Kim3EnnWgS4Txn0QGt0Xipoumb6z6sUtl5bOEZIVKhzfyp/Lyw4C1DIYvzeW/5mWYPBFJU3a/8Yr75DQ==}
+  '@esbuild/linux-ia32@0.27.3':
+    resolution: {integrity: sha512-yGlQYjdxtLdh0a3jHjuwOrxQjOZYD/C9PfdbgJJF3TIZWnm/tMd/RcNiLngiu4iwcBAOezdnSLAwQDPqTmtTYg==}
     engines: {node: '>=18'}
     cpu: [ia32]
     os: [linux]
 
-  '@esbuild/linux-loong64@0.25.10':
-    resolution: {integrity: sha512-xoSphrd4AZda8+rUDDfD9J6FUMjrkTz8itpTITM4/xgerAZZcFW7Dv+sun7333IfKxGG8gAq+3NbfEMJfiY+Eg==}
+  '@esbuild/linux-loong64@0.27.3':
+    resolution: {integrity: sha512-WO60Sn8ly3gtzhyjATDgieJNet/KqsDlX5nRC5Y3oTFcS1l0KWba+SEa9Ja1GfDqSF1z6hif/SkpQJbL63cgOA==}
     engines: {node: '>=18'}
     cpu: [loong64]
     os: [linux]
 
-  '@esbuild/linux-mips64el@0.25.10':
-    resolution: {integrity: sha512-ab6eiuCwoMmYDyTnyptoKkVS3k8fy/1Uvq7Dj5czXI6DF2GqD2ToInBI0SHOp5/X1BdZ26RKc5+qjQNGRBelRA==}
+  '@esbuild/linux-mips64el@0.27.3':
+    resolution: {integrity: sha512-APsymYA6sGcZ4pD6k+UxbDjOFSvPWyZhjaiPyl/f79xKxwTnrn5QUnXR5prvetuaSMsb4jgeHewIDCIWljrSxw==}
     engines: {node: '>=18'}
     cpu: [mips64el]
     os: [linux]
 
-  '@esbuild/linux-ppc64@0.25.10':
-    resolution: {integrity: sha512-NLinzzOgZQsGpsTkEbdJTCanwA5/wozN9dSgEl12haXJBzMTpssebuXR42bthOF3z7zXFWH1AmvWunUCkBE4EA==}
+  '@esbuild/linux-ppc64@0.27.3':
+    resolution: {integrity: sha512-eizBnTeBefojtDb9nSh4vvVQ3V9Qf9Df01PfawPcRzJH4gFSgrObw+LveUyDoKU3kxi5+9RJTCWlj4FjYXVPEA==}
     engines: {node: '>=18'}
     cpu: [ppc64]
     os: [linux]
 
-  '@esbuild/linux-riscv64@0.25.10':
-    resolution: {integrity: sha512-FE557XdZDrtX8NMIeA8LBJX3dC2M8VGXwfrQWU7LB5SLOajfJIxmSdyL/gU1m64Zs9CBKvm4UAuBp5aJ8OgnrA==}
+  '@esbuild/linux-riscv64@0.27.3':
+    resolution: {integrity: sha512-3Emwh0r5wmfm3ssTWRQSyVhbOHvqegUDRd0WhmXKX2mkHJe1SFCMJhagUleMq+Uci34wLSipf8Lagt4LlpRFWQ==}
     engines: {node: '>=18'}
     cpu: [riscv64]
     os: [linux]
 
-  '@esbuild/linux-s390x@0.25.10':
-    resolution: {integrity: sha512-3BBSbgzuB9ajLoVZk0mGu+EHlBwkusRmeNYdqmznmMc9zGASFjSsxgkNsqmXugpPk00gJ0JNKh/97nxmjctdew==}
+  '@esbuild/linux-s390x@0.27.3':
+    resolution: {integrity: sha512-pBHUx9LzXWBc7MFIEEL0yD/ZVtNgLytvx60gES28GcWMqil8ElCYR4kvbV2BDqsHOvVDRrOxGySBM9Fcv744hw==}
     engines: {node: '>=18'}
     cpu: [s390x]
     os: [linux]
 
-  '@esbuild/linux-x64@0.25.10':
-    resolution: {integrity: sha512-QSX81KhFoZGwenVyPoberggdW1nrQZSvfVDAIUXr3WqLRZGZqWk/P4T8p2SP+de2Sr5HPcvjhcJzEiulKgnxtA==}
+  '@esbuild/linux-x64@0.27.3':
+    resolution: {integrity: sha512-Czi8yzXUWIQYAtL/2y6vogER8pvcsOsk5cpwL4Gk5nJqH5UZiVByIY8Eorm5R13gq+DQKYg0+JyQoytLQas4dA==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [linux]
 
-  '@esbuild/netbsd-arm64@0.25.10':
-    resolution: {integrity: sha512-AKQM3gfYfSW8XRk8DdMCzaLUFB15dTrZfnX8WXQoOUpUBQ+NaAFCP1kPS/ykbbGYz7rxn0WS48/81l9hFl3u4A==}
+  '@esbuild/netbsd-arm64@0.27.3':
+    resolution: {integrity: sha512-sDpk0RgmTCR/5HguIZa9n9u+HVKf40fbEUt+iTzSnCaGvY9kFP0YKBWZtJaraonFnqef5SlJ8/TiPAxzyS+UoA==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [netbsd]
 
-  '@esbuild/netbsd-x64@0.25.10':
-    resolution: {integrity: sha512-7RTytDPGU6fek/hWuN9qQpeGPBZFfB4zZgcz2VK2Z5VpdUxEI8JKYsg3JfO0n/Z1E/6l05n0unDCNc4HnhQGig==}
+  '@esbuild/netbsd-x64@0.27.3':
+    resolution: {integrity: sha512-P14lFKJl/DdaE00LItAukUdZO5iqNH7+PjoBm+fLQjtxfcfFE20Xf5CrLsmZdq5LFFZzb5JMZ9grUwvtVYzjiA==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [netbsd]
 
-  '@esbuild/openbsd-arm64@0.25.10':
-    resolution: {integrity: sha512-5Se0VM9Wtq797YFn+dLimf2Zx6McttsH2olUBsDml+lm0GOCRVebRWUvDtkY4BWYv/3NgzS8b/UM3jQNh5hYyw==}
+  '@esbuild/openbsd-arm64@0.27.3':
+    resolution: {integrity: sha512-AIcMP77AvirGbRl/UZFTq5hjXK+2wC7qFRGoHSDrZ5v5b8DK/GYpXW3CPRL53NkvDqb9D+alBiC/dV0Fb7eJcw==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [openbsd]
 
-  '@esbuild/openbsd-x64@0.25.10':
-    resolution: {integrity: sha512-XkA4frq1TLj4bEMB+2HnI0+4RnjbuGZfet2gs/LNs5Hc7D89ZQBHQ0gL2ND6Lzu1+QVkjp3x1gIcPKzRNP8bXw==}
+  '@esbuild/openbsd-x64@0.27.3':
+    resolution: {integrity: sha512-DnW2sRrBzA+YnE70LKqnM3P+z8vehfJWHXECbwBmH/CU51z6FiqTQTHFenPlHmo3a8UgpLyH3PT+87OViOh1AQ==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [openbsd]
 
-  '@esbuild/openharmony-arm64@0.25.10':
-    resolution: {integrity: sha512-AVTSBhTX8Y/Fz6OmIVBip9tJzZEUcY8WLh7I59+upa5/GPhh2/aM6bvOMQySspnCCHvFi79kMtdJS1w0DXAeag==}
+  '@esbuild/openharmony-arm64@0.27.3':
+    resolution: {integrity: sha512-NinAEgr/etERPTsZJ7aEZQvvg/A6IsZG/LgZy+81wON2huV7SrK3e63dU0XhyZP4RKGyTm7aOgmQk0bGp0fy2g==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [openharmony]
 
-  '@esbuild/sunos-x64@0.25.10':
-    resolution: {integrity: sha512-fswk3XT0Uf2pGJmOpDB7yknqhVkJQkAQOcW/ccVOtfx05LkbWOaRAtn5SaqXypeKQra1QaEa841PgrSL9ubSPQ==}
+  '@esbuild/sunos-x64@0.27.3':
+    resolution: {integrity: sha512-PanZ+nEz+eWoBJ8/f8HKxTTD172SKwdXebZ0ndd953gt1HRBbhMsaNqjTyYLGLPdoWHy4zLU7bDVJztF5f3BHA==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [sunos]
 
-  '@esbuild/win32-arm64@0.25.10':
-    resolution: {integrity: sha512-ah+9b59KDTSfpaCg6VdJoOQvKjI33nTaQr4UluQwW7aEwZQsbMCfTmfEO4VyewOxx4RaDT/xCy9ra2GPWmO7Kw==}
+  '@esbuild/win32-arm64@0.27.3':
+    resolution: {integrity: sha512-B2t59lWWYrbRDw/tjiWOuzSsFh1Y/E95ofKz7rIVYSQkUYBjfSgf6oeYPNWHToFRr2zx52JKApIcAS/D5TUBnA==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [win32]
 
-  '@esbuild/win32-ia32@0.25.10':
-    resolution: {integrity: sha512-QHPDbKkrGO8/cz9LKVnJU22HOi4pxZnZhhA2HYHez5Pz4JeffhDjf85E57Oyco163GnzNCVkZK0b/n4Y0UHcSw==}
+  '@esbuild/win32-ia32@0.27.3':
+    resolution: {integrity: sha512-QLKSFeXNS8+tHW7tZpMtjlNb7HKau0QDpwm49u0vUp9y1WOF+PEzkU84y9GqYaAVW8aH8f3GcBck26jh54cX4Q==}
     engines: {node: '>=18'}
     cpu: [ia32]
     os: [win32]
 
-  '@esbuild/win32-x64@0.25.10':
-    resolution: {integrity: sha512-9KpxSVFCu0iK1owoez6aC/s/EdUQLDN3adTxGCqxMVhrPDj6bt5dbrHDXUuq+Bs2vATFBBrQS5vdQ/Ed2P+nbw==}
+  '@esbuild/win32-x64@0.27.3':
+    resolution: {integrity: sha512-4uJGhsxuptu3OcpVAzli+/gWusVGwZZHTlS63hh++ehExkVT8SgiEf7/uC/PclrPPkLhZqGgCTjd0VWLo6xMqA==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
@@ -1630,68 +1706,72 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@swc/core-darwin-arm64@1.13.20':
-    resolution: {integrity: sha512-k/nqRwm6G3tw1BbCDxc3KmAMGsuDYA5Uh4MjYm23e+UziLyHz0z7W0zja3el+yGBIZXKlgSzWVFLsFDFzVqtgg==}
+  '@swc/core-darwin-arm64@1.15.18':
+    resolution: {integrity: sha512-+mIv7uBuSaywN3C9LNuWaX1jJJ3SKfiJuE6Lr3bd+/1Iv8oMU7oLBjYMluX1UrEPzwN2qCdY6Io0yVicABoCwQ==}
     engines: {node: '>=10'}
     cpu: [arm64]
     os: [darwin]
 
-  '@swc/core-darwin-x64@1.13.20':
-    resolution: {integrity: sha512-7xr+ACdUMNyrN87oEF1GvJIZJBAhGolfQVB0EYP08JEy8VSh//FEwfdlUz8gweaZyjOl1nuPS6ncXlKgZuZU8A==}
+  '@swc/core-darwin-x64@1.15.18':
+    resolution: {integrity: sha512-wZle0eaQhnzxWX5V/2kEOI6Z9vl/lTFEC6V4EWcn+5pDjhemCpQv9e/TDJ0GIoiClX8EDWRvuZwh+Z3dhL1NAg==}
     engines: {node: '>=10'}
     cpu: [x64]
     os: [darwin]
 
-  '@swc/core-linux-arm-gnueabihf@1.13.20':
-    resolution: {integrity: sha512-IaOLxU1U/oGV3lZ2T8tD5nB/5O60UFPqj5ZxYzDpCBVB73tDQDIxiDcro1X81nHbwJHjuHmbIrhoflS7LQN6+A==}
+  '@swc/core-linux-arm-gnueabihf@1.15.18':
+    resolution: {integrity: sha512-ao61HGXVqrJFHAcPtF4/DegmwEkVCo4HApnotLU8ognfmU8x589z7+tcf3hU+qBiU1WOXV5fQX6W9Nzs6hjxDw==}
     engines: {node: '>=10'}
     cpu: [arm]
     os: [linux]
 
-  '@swc/core-linux-arm64-gnu@1.13.20':
-    resolution: {integrity: sha512-Lg6FyotDydXGnNnlw+u7vCZzR2+fX3Q2HiULBTYl2dey3TvRyzAfEhdgMjUc4beRzf26U9rzMuTroJ6KMBCBjA==}
+  '@swc/core-linux-arm64-gnu@1.15.18':
+    resolution: {integrity: sha512-3xnctOBLIq3kj8PxOCgPrGjBLP/kNOddr6f5gukYt/1IZxsITQaU9TDyjeX6jG+FiCIHjCuWuffsyQDL5Ew1bg==}
     engines: {node: '>=10'}
     cpu: [arm64]
     os: [linux]
+    libc: [glibc]
 
-  '@swc/core-linux-arm64-musl@1.13.20':
-    resolution: {integrity: sha512-d1SvxmFykS0Ep8nPbduV1UwCvFjZ3ESzFKQdTbkr72bge8AseILBI9TbLTmoeWndDaTesiiTKRD5Y1iAvF1wvA==}
+  '@swc/core-linux-arm64-musl@1.15.18':
+    resolution: {integrity: sha512-0a+Lix+FSSHBSBOA0XznCcHo5/1nA6oLLjcnocvzXeqtdjnPb+SvchItHI+lfeiuj1sClYPDvPMLSLyXFaiIKw==}
     engines: {node: '>=10'}
     cpu: [arm64]
     os: [linux]
+    libc: [musl]
 
-  '@swc/core-linux-x64-gnu@1.13.20':
-    resolution: {integrity: sha512-Bwmng57EuMod58Q8GDJA8rmUgFl20taK8w8MqeeDMiCnZY2+rJrNERbIX3sXZbwsf/kCIELZ7q4ZXiwdyB4zoQ==}
+  '@swc/core-linux-x64-gnu@1.15.18':
+    resolution: {integrity: sha512-wG9J8vReUlpaHz4KOD/5UE1AUgirimU4UFT9oZmupUDEofxJKYb1mTA/DrMj0s78bkBiNI+7Fo2EgPuvOJfuAA==}
     engines: {node: '>=10'}
     cpu: [x64]
     os: [linux]
+    libc: [glibc]
 
-  '@swc/core-linux-x64-musl@1.13.20':
-    resolution: {integrity: sha512-osCm3VEKL/OIKInyhy75S5B+R+QGBdpR1B5vwTYqG/1RB4vFM3O5SDtRZabd6NV9Cxc9dcLztWyZjhs2qp63SQ==}
+  '@swc/core-linux-x64-musl@1.15.18':
+    resolution: {integrity: sha512-4nwbVvCphKzicwNWRmvD5iBaZj8JYsRGa4xOxJmOyHlMDpsvvJ2OR2cODlvWyGFH6BYL1MfIAK3qph3hp0Az6g==}
     engines: {node: '>=10'}
     cpu: [x64]
     os: [linux]
+    libc: [musl]
 
-  '@swc/core-win32-arm64-msvc@1.13.20':
-    resolution: {integrity: sha512-svbQNirwEa6zwaAJPrEmQnMVZsOz8Jpr4nakFLkYIQwwJ73sBUkUJvH9ouIWmIu5bvgQrbQlRpxWTIY3e0Utlg==}
+  '@swc/core-win32-arm64-msvc@1.15.18':
+    resolution: {integrity: sha512-zk0RYO+LjiBCat2RTMHzAWaMky0cra9loH4oRrLKLLNuL+jarxKLFDA8xTZWEkCPLjUTwlRN7d28eDLLMgtUcQ==}
     engines: {node: '>=10'}
     cpu: [arm64]
     os: [win32]
 
-  '@swc/core-win32-ia32-msvc@1.13.20':
-    resolution: {integrity: sha512-uVjjwGXJltUQK0v1qQSNGeMS6osLJuwgeTti5N7kxQ6mOfa1irxq+TX0YdIVQwIONMjzI+TP7lhqPeA9VdUjRg==}
+  '@swc/core-win32-ia32-msvc@1.15.18':
+    resolution: {integrity: sha512-yVuTrZ0RccD5+PEkpcLOBAuPbYBXS6rslENvIXfvJGXSdX5QGi1ehC4BjAMl5FkKLiam4kJECUI0l7Hq7T1vwg==}
     engines: {node: '>=10'}
     cpu: [ia32]
     os: [win32]
 
-  '@swc/core-win32-x64-msvc@1.13.20':
-    resolution: {integrity: sha512-Xm1JAew/P0TgsPSXyo60IH865fAmt9b2Mzd0FBJ77Q1xA1o/Oi9teCeGChyFq3+6JFao6uT0N4mcI3BJ4WBfkA==}
+  '@swc/core-win32-x64-msvc@1.15.18':
+    resolution: {integrity: sha512-7NRmE4hmUQNCbYU3Hn9Tz57mK9Qq4c97ZS+YlamlK6qG9Fb5g/BB3gPDe0iLlJkns/sYv2VWSkm8c3NmbEGjbg==}
     engines: {node: '>=10'}
     cpu: [x64]
     os: [win32]
 
-  '@swc/core@1.13.20':
-    resolution: {integrity: sha512-w6REE95NkGhQH/baA0reb6IQjVzSy5HOz9bZnRTFgOv+a1ZDo4p6yVs4McpFOZJeu810DSHayO3mwBsBXxZcaw==}
+  '@swc/core@1.15.18':
+    resolution: {integrity: sha512-z87aF9GphWp//fnkRsqvtY+inMVPgYW3zSlXH1kJFvRT5H/wiAn+G32qW5l3oEk63KSF1x3Ov0BfHCObAmT8RA==}
     engines: {node: '>=10'}
     peerDependencies:
       '@swc/helpers': '>=0.5.17'
@@ -1705,38 +1785,22 @@ packages:
   '@swc/types@0.1.25':
     resolution: {integrity: sha512-iAoY/qRhNH8a/hBvm3zKj9qQ4oc2+3w1unPJa2XvTK3XjeLXtzcCingVPw/9e5mn1+0yPqxcBGp9Jf0pkfMb1g==}
 
-  '@types/bun@1.2.23':
-    resolution: {integrity: sha512-le8ueOY5b6VKYf19xT3McVbXqLqmxzPXHsQT/q9JHgikJ2X22wyTW3g3ohz2ZMnp7dod6aduIiq8A14Xyimm0A==}
+  '@types/bun@1.3.10':
+    resolution: {integrity: sha512-0+rlrUrOrTSskibryHbvQkDOWRJwJZqZlxrUs1u4oOoTln8+WIXBPmAuCF35SWB2z4Zl3E84Nl/D0P7803nigQ==}
 
-  '@types/node@24.6.2':
-    resolution: {integrity: sha512-d2L25Y4j+W3ZlNAeMKcy7yDsK425ibcAOO2t7aPTz6gNMH0z2GThtwENCDc0d/Pw9wgyRqE5Px1wkV7naz8ang==}
+  '@types/node@25.3.5':
+    resolution: {integrity: sha512-oX8xrhvpiyRCQkG1MFchB09f+cXftgIXb3a7UUa4Y3wpmZPw5tyZGTLWhlESOLq1Rq6oDlc8npVU2/9xiCuXMA==}
 
-  '@types/react@19.1.10':
-    resolution: {integrity: sha512-EhBeSYX0Y6ye8pNebpKrwFJq7BoQ8J5SO6NlvNwwHjSj6adXJViPQrKlsyPw7hLBLvckEMO1yxeGdR82YBBlDg==}
+  '@webgpu/types@0.1.69':
+    resolution: {integrity: sha512-RPmm6kgRbI8e98zSD3RVACvnuktIja5+yLgDAkTmxLr90BEwdTXRQWNLF3ETTTyH/8mKhznZuN5AveXYFEsMGQ==}
 
-  '@webgpu/types@0.1.65':
-    resolution: {integrity: sha512-cYrHab4d6wuVvDW5tdsfI6/o6vcLMDe6w2Citd1oS51Xxu2ycLCnVo4fqwujfKWijrZMInTJIKcXxteoy21nVA==}
+  bun-types@1.3.10:
+    resolution: {integrity: sha512-tcpfCCl6XWo6nCVnpcVrxQ+9AYN1iqMIzgrSKYMB/fjLtV2eyAVEg7AxQJuCq/26R6HpKWykQXuSOq/21RYcbg==}
 
-  acorn@8.15.0:
-    resolution: {integrity: sha512-NZyJarBfL7nWwIq+FDL6Zp/yHEhePMNnnJ0y3qfieCrmNvYct8uvtiV41UvlSe6apAfk0fY1FbWx+NwfmpvtTg==}
-    engines: {node: '>=0.4.0'}
-    hasBin: true
-
-  bun-types@1.2.23:
-    resolution: {integrity: sha512-R9f0hKAZXgFU3mlrA0YpE/fiDvwV0FT9rORApt2aQVWSuJDzZOyB5QLc0N/4HF57CS8IXJ6+L5E4W1bW6NS2Aw==}
-    peerDependencies:
-      '@types/react': ^19
-
-  csstype@3.1.3:
-    resolution: {integrity: sha512-M1uQkMl8rQK/szD0LNhtqxIPLpimGm8sOBwU7lLnCpSbTyY3yeU1Vc7l4KT5zT4s/yOxHH5O7tIuuLOCnLADRw==}
-
-  esbuild@0.25.10:
-    resolution: {integrity: sha512-9RiGKvCwaqxO2owP61uQ4BgNborAQskMR6QusfWzQqv7AZOg5oGehdY2pRJMTKuwxd1IDBP4rSbI5lHzU7SMsQ==}
+  esbuild@0.27.3:
+    resolution: {integrity: sha512-8VwMnyGCONIs6cWue2IdpHxHnAjzxnw2Zr7MkVxB2vjmQ2ivqGFb4LEG3SMnv0Gb2F/G/2yA8zUaiL1gywDCCg==}
     engines: {node: '>=18'}
     hasBin: true
-
-  mini-parse@0.6.9:
-    resolution: {integrity: sha512-fr1eiCzQDdAWe4+j3zEmUyZ3n5a0VKKpuZHGqmKJr9AfQ1f7yBEeMZn2Nhm2v7iNaeurgocySdiTXmp5R/9TYA==}
 
   mitata@1.0.34:
     resolution: {integrity: sha512-Mc3zrtNBKIMeHSCQ0XqRLo1vbdIx1wvFV9c8NJAiyho6AjNfMY8bVhbS12bwciUdd1t4rj8099CH3N3NFahaUA==}
@@ -1745,97 +1809,94 @@ packages:
     resolution: {integrity: sha512-5gTmgEY/sqK6gFXLIsQNH19lWb4ebPDLA4SdLP7dsWkIXHWlG66oPuVvXSGFPppYZz8ZDZq0dYYrbHfBCVUb1Q==}
     engines: {node: '>=12'}
 
-  undici-types@7.13.0:
-    resolution: {integrity: sha512-Ov2Rr9Sx+fRgagJ5AX0qvItZG/JKKoBRAVITs1zk7IqZGTJUwgUr7qoYBpWwakpWilTZFM98rG/AFRocu10iIQ==}
+  undici-types@7.18.2:
+    resolution: {integrity: sha512-AsuCzffGHJybSaRrmr5eHr81mwJU3kjw6M+uprWvCXiNeN9SOGwQ3Jn8jb8m3Z6izVgknn1R0FTCEAP2QrLY/w==}
 
-  unplugin@2.3.10:
-    resolution: {integrity: sha512-6NCPkv1ClwH+/BGE9QeoTIl09nuiAt0gS28nn1PvYXsGKRwM2TCbFA2QiilmehPDTXIe684k4rZI1yl3A1PCUw==}
-    engines: {node: '>=18.12.0'}
+  unplugin@3.0.0:
+    resolution: {integrity: sha512-0Mqk3AT2TZCXWKdcoaufeXNukv2mTrEZExeXlHIOZXdqYoHHr4n51pymnwV8x2BOVxwXbK2HLlI7usrqMpycdg==}
+    engines: {node: ^20.19.0 || >=22.12.0}
 
   webpack-virtual-modules@0.6.2:
     resolution: {integrity: sha512-66/V2i5hQanC51vBQKPH4aI8NMAcBW59FVBs+rC7eGHupMyfn34q7rZIE+ETlJ+XTevqfUhVVBgSUNSW2flEUQ==}
 
-  wesl@0.6.9:
-    resolution: {integrity: sha512-u+NOsTw1JTyykhYWZPjHAbmOZYZV/eBAmS409FE691AbH+CKhrT7YcuraYnglqrYpAUCVopcWPnZenwsmICmAQ==}
-
 snapshots:
 
-  '@esbuild/aix-ppc64@0.25.10':
+  '@esbuild/aix-ppc64@0.27.3':
     optional: true
 
-  '@esbuild/android-arm64@0.25.10':
+  '@esbuild/android-arm64@0.27.3':
     optional: true
 
-  '@esbuild/android-arm@0.25.10':
+  '@esbuild/android-arm@0.27.3':
     optional: true
 
-  '@esbuild/android-x64@0.25.10':
+  '@esbuild/android-x64@0.27.3':
     optional: true
 
-  '@esbuild/darwin-arm64@0.25.10':
+  '@esbuild/darwin-arm64@0.27.3':
     optional: true
 
-  '@esbuild/darwin-x64@0.25.10':
+  '@esbuild/darwin-x64@0.27.3':
     optional: true
 
-  '@esbuild/freebsd-arm64@0.25.10':
+  '@esbuild/freebsd-arm64@0.27.3':
     optional: true
 
-  '@esbuild/freebsd-x64@0.25.10':
+  '@esbuild/freebsd-x64@0.27.3':
     optional: true
 
-  '@esbuild/linux-arm64@0.25.10':
+  '@esbuild/linux-arm64@0.27.3':
     optional: true
 
-  '@esbuild/linux-arm@0.25.10':
+  '@esbuild/linux-arm@0.27.3':
     optional: true
 
-  '@esbuild/linux-ia32@0.25.10':
+  '@esbuild/linux-ia32@0.27.3':
     optional: true
 
-  '@esbuild/linux-loong64@0.25.10':
+  '@esbuild/linux-loong64@0.27.3':
     optional: true
 
-  '@esbuild/linux-mips64el@0.25.10':
+  '@esbuild/linux-mips64el@0.27.3':
     optional: true
 
-  '@esbuild/linux-ppc64@0.25.10':
+  '@esbuild/linux-ppc64@0.27.3':
     optional: true
 
-  '@esbuild/linux-riscv64@0.25.10':
+  '@esbuild/linux-riscv64@0.27.3':
     optional: true
 
-  '@esbuild/linux-s390x@0.25.10':
+  '@esbuild/linux-s390x@0.27.3':
     optional: true
 
-  '@esbuild/linux-x64@0.25.10':
+  '@esbuild/linux-x64@0.27.3':
     optional: true
 
-  '@esbuild/netbsd-arm64@0.25.10':
+  '@esbuild/netbsd-arm64@0.27.3':
     optional: true
 
-  '@esbuild/netbsd-x64@0.25.10':
+  '@esbuild/netbsd-x64@0.27.3':
     optional: true
 
-  '@esbuild/openbsd-arm64@0.25.10':
+  '@esbuild/openbsd-arm64@0.27.3':
     optional: true
 
-  '@esbuild/openbsd-x64@0.25.10':
+  '@esbuild/openbsd-x64@0.27.3':
     optional: true
 
-  '@esbuild/openharmony-arm64@0.25.10':
+  '@esbuild/openharmony-arm64@0.27.3':
     optional: true
 
-  '@esbuild/sunos-x64@0.25.10':
+  '@esbuild/sunos-x64@0.27.3':
     optional: true
 
-  '@esbuild/win32-arm64@0.25.10':
+  '@esbuild/win32-arm64@0.27.3':
     optional: true
 
-  '@esbuild/win32-ia32@0.25.10':
+  '@esbuild/win32-ia32@0.27.3':
     optional: true
 
-  '@esbuild/win32-x64@0.25.10':
+  '@esbuild/win32-x64@0.27.3':
     optional: true
 
   '@jridgewell/gen-mapping@0.3.13':
@@ -1857,51 +1918,51 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.5.5
 
-  '@swc/core-darwin-arm64@1.13.20':
+  '@swc/core-darwin-arm64@1.15.18':
     optional: true
 
-  '@swc/core-darwin-x64@1.13.20':
+  '@swc/core-darwin-x64@1.15.18':
     optional: true
 
-  '@swc/core-linux-arm-gnueabihf@1.13.20':
+  '@swc/core-linux-arm-gnueabihf@1.15.18':
     optional: true
 
-  '@swc/core-linux-arm64-gnu@1.13.20':
+  '@swc/core-linux-arm64-gnu@1.15.18':
     optional: true
 
-  '@swc/core-linux-arm64-musl@1.13.20':
+  '@swc/core-linux-arm64-musl@1.15.18':
     optional: true
 
-  '@swc/core-linux-x64-gnu@1.13.20':
+  '@swc/core-linux-x64-gnu@1.15.18':
     optional: true
 
-  '@swc/core-linux-x64-musl@1.13.20':
+  '@swc/core-linux-x64-musl@1.15.18':
     optional: true
 
-  '@swc/core-win32-arm64-msvc@1.13.20':
+  '@swc/core-win32-arm64-msvc@1.15.18':
     optional: true
 
-  '@swc/core-win32-ia32-msvc@1.13.20':
+  '@swc/core-win32-ia32-msvc@1.15.18':
     optional: true
 
-  '@swc/core-win32-x64-msvc@1.13.20':
+  '@swc/core-win32-x64-msvc@1.15.18':
     optional: true
 
-  '@swc/core@1.13.20':
+  '@swc/core@1.15.18':
     dependencies:
       '@swc/counter': 0.1.3
       '@swc/types': 0.1.25
     optionalDependencies:
-      '@swc/core-darwin-arm64': 1.13.20
-      '@swc/core-darwin-x64': 1.13.20
-      '@swc/core-linux-arm-gnueabihf': 1.13.20
-      '@swc/core-linux-arm64-gnu': 1.13.20
-      '@swc/core-linux-arm64-musl': 1.13.20
-      '@swc/core-linux-x64-gnu': 1.13.20
-      '@swc/core-linux-x64-musl': 1.13.20
-      '@swc/core-win32-arm64-msvc': 1.13.20
-      '@swc/core-win32-ia32-msvc': 1.13.20
-      '@swc/core-win32-x64-msvc': 1.13.20
+      '@swc/core-darwin-arm64': 1.15.18
+      '@swc/core-darwin-x64': 1.15.18
+      '@swc/core-linux-arm-gnueabihf': 1.15.18
+      '@swc/core-linux-arm64-gnu': 1.15.18
+      '@swc/core-linux-arm64-musl': 1.15.18
+      '@swc/core-linux-x64-gnu': 1.15.18
+      '@swc/core-linux-x64-musl': 1.15.18
+      '@swc/core-win32-arm64-msvc': 1.15.18
+      '@swc/core-win32-ia32-msvc': 1.15.18
+      '@swc/core-win32-x64-msvc': 1.15.18
 
   '@swc/counter@0.1.3': {}
 
@@ -1909,77 +1970,59 @@ snapshots:
     dependencies:
       '@swc/counter': 0.1.3
 
-  '@types/bun@1.2.23(@types/react@19.1.10)':
+  '@types/bun@1.3.10':
     dependencies:
-      bun-types: 1.2.23(@types/react@19.1.10)
-    transitivePeerDependencies:
-      - '@types/react'
+      bun-types: 1.3.10
 
-  '@types/node@24.6.2':
+  '@types/node@25.3.5':
     dependencies:
-      undici-types: 7.13.0
+      undici-types: 7.18.2
 
-  '@types/react@19.1.10':
+  '@webgpu/types@0.1.69': {}
+
+  bun-types@1.3.10:
     dependencies:
-      csstype: 3.1.3
+      '@types/node': 25.3.5
 
-  '@webgpu/types@0.1.65': {}
-
-  acorn@8.15.0: {}
-
-  bun-types@1.2.23(@types/react@19.1.10):
-    dependencies:
-      '@types/node': 24.6.2
-      '@types/react': 19.1.10
-
-  csstype@3.1.3: {}
-
-  esbuild@0.25.10:
+  esbuild@0.27.3:
     optionalDependencies:
-      '@esbuild/aix-ppc64': 0.25.10
-      '@esbuild/android-arm': 0.25.10
-      '@esbuild/android-arm64': 0.25.10
-      '@esbuild/android-x64': 0.25.10
-      '@esbuild/darwin-arm64': 0.25.10
-      '@esbuild/darwin-x64': 0.25.10
-      '@esbuild/freebsd-arm64': 0.25.10
-      '@esbuild/freebsd-x64': 0.25.10
-      '@esbuild/linux-arm': 0.25.10
-      '@esbuild/linux-arm64': 0.25.10
-      '@esbuild/linux-ia32': 0.25.10
-      '@esbuild/linux-loong64': 0.25.10
-      '@esbuild/linux-mips64el': 0.25.10
-      '@esbuild/linux-ppc64': 0.25.10
-      '@esbuild/linux-riscv64': 0.25.10
-      '@esbuild/linux-s390x': 0.25.10
-      '@esbuild/linux-x64': 0.25.10
-      '@esbuild/netbsd-arm64': 0.25.10
-      '@esbuild/netbsd-x64': 0.25.10
-      '@esbuild/openbsd-arm64': 0.25.10
-      '@esbuild/openbsd-x64': 0.25.10
-      '@esbuild/openharmony-arm64': 0.25.10
-      '@esbuild/sunos-x64': 0.25.10
-      '@esbuild/win32-arm64': 0.25.10
-      '@esbuild/win32-ia32': 0.25.10
-      '@esbuild/win32-x64': 0.25.10
-
-  mini-parse@0.6.9: {}
+      '@esbuild/aix-ppc64': 0.27.3
+      '@esbuild/android-arm': 0.27.3
+      '@esbuild/android-arm64': 0.27.3
+      '@esbuild/android-x64': 0.27.3
+      '@esbuild/darwin-arm64': 0.27.3
+      '@esbuild/darwin-x64': 0.27.3
+      '@esbuild/freebsd-arm64': 0.27.3
+      '@esbuild/freebsd-x64': 0.27.3
+      '@esbuild/linux-arm': 0.27.3
+      '@esbuild/linux-arm64': 0.27.3
+      '@esbuild/linux-ia32': 0.27.3
+      '@esbuild/linux-loong64': 0.27.3
+      '@esbuild/linux-mips64el': 0.27.3
+      '@esbuild/linux-ppc64': 0.27.3
+      '@esbuild/linux-riscv64': 0.27.3
+      '@esbuild/linux-s390x': 0.27.3
+      '@esbuild/linux-x64': 0.27.3
+      '@esbuild/netbsd-arm64': 0.27.3
+      '@esbuild/netbsd-x64': 0.27.3
+      '@esbuild/openbsd-arm64': 0.27.3
+      '@esbuild/openbsd-x64': 0.27.3
+      '@esbuild/openharmony-arm64': 0.27.3
+      '@esbuild/sunos-x64': 0.27.3
+      '@esbuild/win32-arm64': 0.27.3
+      '@esbuild/win32-ia32': 0.27.3
+      '@esbuild/win32-x64': 0.27.3
 
   mitata@1.0.34: {}
 
   picomatch@4.0.3: {}
 
-  undici-types@7.13.0: {}
+  undici-types@7.18.2: {}
 
-  unplugin@2.3.10:
+  unplugin@3.0.0:
     dependencies:
       '@jridgewell/remapping': 2.3.5
-      acorn: 8.15.0
       picomatch: 4.0.3
       webpack-virtual-modules: 0.6.2
 
   webpack-virtual-modules@0.6.2: {}
-
-  wesl@0.6.9:
-    dependencies:
-      mini-parse: 0.6.9

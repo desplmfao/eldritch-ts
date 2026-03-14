@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -14,18 +14,11 @@ export type Isolate<T> = {
    [P in keyof T]: T[P];
 };
 
-// https://twitter.com/mattpocockuk/status/1622730173446557697?s=20
-export type Prettify<T> = {
-   [K in keyof T]: T[K];
-} & {};
-
-export type Prettify2<T> = {
-   [K in keyof T]: Prettify<T[K]>;
-} & {};
-
-export type Partial2<T> = {
-   [K in keyof T]?: Partial<T[K]>;
-};
+export type Prettify<T> = T extends object
+   ? T extends infer O
+   ? { [K in keyof O]: O[K] }
+   : never
+   : T;
 
 export type NeverKey<T> = {
    [K in keyof T]: never;
@@ -48,3 +41,48 @@ export type IsUnknown<T> = unknown extends T ? (IsAny<T> extends false ? true : 
 export type BuildTuple<T, L extends number, R extends unknown[] = []> = R['length'] extends L
    ? R
    : BuildTuple<T, L, [T, ...R]>;
+
+export type FixedTuple<T, L extends number, R extends unknown[] = []> =
+   R['length'] extends L ? R : FixedTuple<T, L, [...R, T]>;
+
+export type FixedIndices<T, L extends number> = {
+   [K in keyof FixedTuple<T, L> as K extends `${number}` ? K : never]: T;
+};
+
+export type DeepMutable<T> = {
+   -readonly [P in keyof T]: T[P] extends object
+   ? DeepMutable<T[P]>
+   : T[P] extends number ? number
+   : T[P] extends boolean ? boolean
+   : T[P] extends string ? string
+   : T[P];
+};
+
+/**
+ * matches T or its potential binary-backed Guerrero equivalent
+ */
+export type Matchable<T> =
+   T |
+   (T extends Array<infer U> ? ArrayLike<Matchable<U>> :
+      T extends Map<infer K, infer V> ? Map<K, V> :
+      T extends Set<infer S> ? Set<S> :
+      T extends object ? { [K in keyof T]?: Matchable<T[K]> } :
+      T);
+
+export type HasExtraKeys<T, Base> = Exclude<keyof T, keyof Base> extends never
+   ? false
+   : true;
+
+export type IsSeen<T, Seen> = [T] extends [Seen]
+   ? true
+   : false;
+
+// TODO: unhardcode component stuff from ecs here
+export type NonFunctionProperties<T> = {
+   [K in keyof T as
+   T[K] extends Function ? never
+   : K extends `z_$${string}` ? never
+   : K extends 'dependencies' ? never
+   : K
+   ]: T[K];
+};

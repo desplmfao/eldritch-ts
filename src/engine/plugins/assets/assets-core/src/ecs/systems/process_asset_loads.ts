@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -15,8 +15,6 @@ import { ResourceAssetServer } from '@self/ecs/resources/asset_server';
 
 /** a placeholder system that would manage the asset loading queue */
 export class SystemProcessAssetLoads extends System {
-   dependencies = {};
-
    update(
       asset_server: Res<ResourceAssetServer>
    ): void {

@@ -1,6 +1,6 @@
 {
    "name": "@eldritch-engine/math",
-   "version": "0.1.0-pre.alpha.1",
+   "version": "0.1.0-pre.alpha.2",
    "description": "",
    "license": "MPL-2.0",
    "private": false,
@@ -25,14 +25,14 @@
    },
    "dependencies": {
       "@eldritch-engine/guerrero-core": "workspace:*",
-      "@eldritch-engine/logger": "workspace:*",
+      "@eldritch-engine/logger-core": "workspace:*",
       "@eldritch-engine/reflect": "workspace:*",
       "@eldritch-engine/type-utils": "workspace:*",
       "@eldritch-engine/utils": "workspace:*"
    },
    "devDependencies": {
-      "@eldritch-engine/tsconfig": "workspace:*",
-      "mitata": "^1.0.34"
+      "@eldritch-engine/test": "workspace:*",
+      "@eldritch-engine/tsconfig": "workspace:*"
    },
-   "guerrero_strategies": "all"
+   "guerrero_strategies": "aos"
 }

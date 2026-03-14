@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,33 +8,44 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/shared/packages/builder/builder-core-tddi/src/generators/registry.ts
  */
 
-import type { IInjectionGenerator } from '@eldritch-engine/type-utils/tddi/generator';
+import type * as swc from '@swc/core/index';
 
-import { ResourceGenerator } from '@self/generators/builtins/resource';
-import { LocalGenerator } from '@self/generators/builtins/local';
-import { QueryGenerator } from '@self/generators/builtins/query';
+import type { IInjectionGenerator, IInjectionGeneratorRegistry } from '@eldritch-engine/type-utils/tddi/generator';
+import type { IBuildTimeRegistry } from '@eldritch-engine/type-utils/builder/registry';
 
-// TODO: add query first implementation
-export class InjectionGeneratorRegistry {
-   #generators: Map<string, IInjectionGenerator> = new Map();
+export class InjectionGeneratorRegistry implements IInjectionGeneratorRegistry {
+   z_$generators: Map<string, IInjectionGenerator> = new Map();
+
+   readonly import_map: Map<string, string>;
+   readonly build_registry?: IBuildTimeRegistry;
 
    constructor(
-      custom_generators?: IInjectionGenerator[]
+      generators?: IInjectionGenerator[],
+      build_registry?: IBuildTimeRegistry,
+      import_map?: Map<string, string>
    ) {
-      this.register(new ResourceGenerator());
-      this.register(new LocalGenerator());
-      this.register(new QueryGenerator());
-
-      for (const generator of custom_generators ?? []) {
-         this.register(generator);
+      if (generators) {
+         for (const generator of generators) {
+            this.register(generator);
+         }
       }
+
+      this.build_registry = build_registry;
+      this.import_map = import_map ?? new Map();
    }
 
    register(generator: IInjectionGenerator): void {
-      this.#generators.set(generator.marker_name, generator);
+      this.z_$generators.set(generator.marker_name, generator);
    }
 
    get(marker_name: string): IInjectionGenerator | undefined {
-      return this.#generators.get(marker_name);
+      return this.z_$generators.get(marker_name);
+   }
+
+   resolve_type_definition(
+      name: string,
+      context_file_path: string
+   ): swc.TsType | undefined {
+      return this.build_registry?.resolve_type_definition(name, context_file_path);
    }
 }

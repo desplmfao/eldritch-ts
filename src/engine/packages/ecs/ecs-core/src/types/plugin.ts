@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,14 +8,16 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/ecs/ecs-core/src/types/plugin.ts
  */
 
-import type { MaybePromise } from '@eldritch-engine/type-utils';
+import type { MaybePromise } from '@eldritch-engine/type-utils/index';
 
 import type { IWorld } from '@self/types/world';
 import { Scheduler } from '@self/scheduler';
 
+export type PluginConstructor<P extends Plugin = Plugin> = new (...args: any[]) => P;
+
 export abstract class Plugin {
-   /** an array of plugin names that this plugin depends on. the World will ensure these plugins are added and built *before* this plugin */
-   readonly dependencies: string[] = [];
+   /** an array of plugin constructors that this plugin depends on */
+   readonly dependencies: PluginConstructor[] = [];
 
    /** the scheduler instance specific to this plugin, managing its systems */
    scheduler!: Scheduler;
@@ -48,5 +50,3 @@ export abstract class Plugin {
    /** cleans up resources created by the plugin. called when the world is shutting down or the plugin is removed */
    remove?(...injections: unknown[]): MaybePromise<unknown>;
 }
-
-export type PluginConstructor<P extends Plugin = Plugin> = new (...args: any[]) => P;

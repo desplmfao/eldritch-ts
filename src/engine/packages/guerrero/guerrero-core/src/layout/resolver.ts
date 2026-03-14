@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,24 +8,33 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core/src/layout/resolver.ts
  */
 
-import type { MetadataProperty, BinaryTypeInfo, UnionVariantMetadata, SchemaLayout, IViewConstructor } from '@eldritch-engine/type-utils/guerrero/index';
-import type { TypeNode, DynamicArrayTypeNode, MapTypeNode, SetTypeNode } from '@eldritch-engine/type-utils/guerrero/parser';
+// ./src/engine/packages/guerrero/guerrero-core/src/layout/resolver.ts
+import type { MetadataProperty, BinaryTypeInfo, UnionVariantMetadata, SchemaLayout, InterfaceMetadata } from '@eldritch-engine/type-utils/guerrero/index';
+import type { TypeNode } from '@eldritch-engine/type-utils/guerrero/parser';
 
 import type { IBuildTimeRegistry } from '@eldritch-engine/type-utils/builder/registry';
 import type { ITypeResolver, ResolvedTypeInfo } from '@eldritch-engine/type-utils/builder/resolver';
 import type { ICodegenStrategy } from '@eldritch-engine/type-utils/guerrero/codegen';
 
-import { TypeParser, stringify_type_node } from '@self/layout/parser/parser';
-import { FIXED_PRIMITIVE_TYPE_DETAILS } from '@self/layout/constants';
+import { ENV } from '@eldritch-engine/utils/env';
+
+import { TypeParser, stringify_type_node } from '@self/layout/parser';
 
 import { POINTER_SIZE } from '@self/runtime/allocator/constants';
 
-import { align_offset } from '@self/layout/calculator';
-
 export class TypeResolver implements ITypeResolver {
    readonly registry: IBuildTimeRegistry;
-   readonly strategy?: ICodegenStrategy;
+   strategy?: ICodegenStrategy;
+
    readonly cache = new Map<string, ResolvedTypeInfo>();
+   readonly active_resolutions = new Set<string>();
+
+   validation_mode: 'strict' | 'loose' = 'strict';
+
+   alias_resolver?: (name: string) => {
+      original_name: string;
+      file_path: string;
+   } | undefined;
 
    constructor(
       registry: IBuildTimeRegistry,
@@ -38,127 +47,989 @@ export class TypeResolver implements ITypeResolver {
    resolve(
       type_string: string,
       is_optional_from_prop: boolean = false,
-      prop_metadata?: MetadataProperty
+      prop_metadata?: MetadataProperty,
+      context_file_path?: string
    ): ResolvedTypeInfo {
-      const alias_target = this.registry.get_type_alias_target(type_string);
+      if (type_string.startsWith('unknown_')) {
+         console.error(`type '${type_string}' starts with unknown, returning mock data; you should probably fix this. originated from '${context_file_path}' (not the cause of)`);
 
-      if (alias_target) {
-         return this.resolve(alias_target, is_optional_from_prop, prop_metadata);
+         return {
+            type_node: {
+               kind: 'identifier',
+               name: type_string
+            },
+            binary_type_info: {
+               size: POINTER_SIZE,
+               alignment: POINTER_SIZE,
+               is_ptr: true,
+               is_dynamic: true,
+               has_dynamic_data: true,
+               is_optional: true
+            },
+            canonical_string: type_string,
+            is_builtin: false,
+            is_branded: false
+         };
+      }
+      const effective_context_path = context_file_path
+         ?? this.strategy?.current_file_path;
+
+      const resolution_key = `${type_string}|${is_optional_from_prop}|${effective_context_path}`;
+
+      if (this.active_resolutions.has(resolution_key)) {
+         if (ENV.VERBOSE_BUILDTIME) {
+            console.warn(`recursion detected for type: '${type_string}'. breaking loop with pointer fallback`);
+         }
+
+         return {
+            type_node: {
+               kind: 'identifier',
+               name: type_string
+            },
+            binary_type_info: {
+               size: POINTER_SIZE,
+               alignment: POINTER_SIZE,
+               is_ptr: true,
+               is_dynamic: true,
+               has_dynamic_data: true
+            },
+            canonical_string: type_string,
+            is_builtin: false,
+            is_branded: false
+         };
       }
 
-      const cache_key = `${type_string}|${is_optional_from_prop}|${prop_metadata?.enum_base_type ?? ''}`;
-
-      if (this.cache.has(cache_key)) {
-         return this.cache.get(cache_key)!;
-      }
-
-      if (
-         'process' in global
-         && process.env['VERBOSE_BT'] === 'true'
-      ) {
-         console.info(`received resolve request for type string: '${type_string}'`);
-      }
-
-      let node: TypeNode;
+      this.active_resolutions.add(resolution_key);
 
       try {
-         node = new TypeParser(type_string.trim()).parse();
+         let node: TypeNode;
 
-         if (process.env['VERBOSE_BT'] === 'true') {
-            console.info(`   -> parsed ast node: ${JSON.stringify(node)}`);
+         try {
+            node = new TypeParser(type_string.trim()).parse();
+         } catch (e) {
+            throw new Error(`failed to parse type string '${type_string}'. reason: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
          }
-      } catch (e) {
-         throw new Error(`failed to parse type string '${type_string}'. reason: ${e.message}`, { cause: e });
-      }
 
-      // union
-      if (is_optional_from_prop) {
-         switch (node.kind) {
-            case 'null': {
-               break;
+         if (effective_context_path) {
+            node = this.z_$expand_typeof_nodes_recursively(node, effective_context_path);
+         }
+
+         if (is_optional_from_prop) {
+            switch (node.kind) {
+               case 'null': {
+                  break;
+               }
+
+               case 'union': {
+                  if (!node.variants.some((v) => v.kind === 'null')) {
+                     node.variants.push(
+                        {
+                           kind: 'null'
+                        }
+                     );
+                  }
+
+                  break;
+               }
+
+               default: {
+                  node = {
+                     kind: 'union',
+                     variants: [
+                        node,
+                        {
+                           kind: 'null'
+                        }
+                     ],
+                  };
+
+                  break;
+               }
+            }
+         }
+
+         let resolved_source_path: string | undefined;
+
+         if (effective_context_path) {
+            this.z_$resolve_identifiers_in_node(node, effective_context_path);
+
+            if (
+               node.kind === 'identifier'
+               && node.path
+            ) {
+               resolved_source_path = node.path;
+            }
+         }
+
+         let binary_type_info: BinaryTypeInfo | undefined;
+         let is_builtin = false;
+
+         const canonical_name_pre = node.kind === 'identifier'
+            ? node.name
+            : undefined;
+
+         const meta_pre = canonical_name_pre
+            ? this.registry.get_class_metadata(
+               canonical_name_pre,
+               node.kind === 'identifier' ? node.path : undefined,
+               effective_context_path
+            )
+            : undefined;
+
+         const is_explicit_reflectable_struct = meta_pre?.is_reflectable === true
+            && meta_pre?.definition_type === 'struct';
+
+         if (
+            this.strategy
+            && !is_explicit_reflectable_struct
+         ) {
+            binary_type_info = this.strategy.get_binary_info_for_node(
+               this,
+               //
+               node,
+               prop_metadata,
+               effective_context_path
+            );
+
+            if (binary_type_info) {
+               is_builtin = true;
+            }
+         }
+
+         if (!is_builtin) {
+            const lookup_name = node.kind === 'generic'
+               ? node.name
+               : (
+                  node.kind === 'identifier'
+                     ? node.name : undefined
+               );
+
+            if (
+               lookup_name
+               && effective_context_path
+            ) {
+               const alias_meta = this.registry.get_type_alias_metadata(lookup_name, effective_context_path);
+
+               if (
+                  alias_meta?.params
+                  && alias_meta.params.length > 0
+               ) {
+                  const mapping = new Map<string, TypeNode>();
+                  const provided_args = node.kind === 'generic' ? node.type_arguments : [];
+
+                  let can_substitute = true;
+
+                  for (let i = 0; i < alias_meta.params.length; i++) {
+                     const param = alias_meta.params[i]!;
+                     const arg = provided_args[i] ?? param.default;
+
+                     if (!arg) {
+                        if (node.kind !== 'generic') {
+                           can_substitute = false;
+
+                           break;
+                        }
+
+                        throw new Error(`type alias '${lookup_name}' requires ${alias_meta.params.length} type arguments, but only ${provided_args.length} were provided and no default exists. context: '${effective_context_path}'`);
+                     }
+
+                     mapping.set(param.name, arg);
+                  }
+
+                  if (can_substitute) {
+                     const substituted_node = this.z_$substitute_generics(alias_meta.target_type_node, mapping);
+                     const substituted_string = stringify_type_node(substituted_node);
+
+                     if (ENV.VERBOSE_BUILDTIME) {
+                        console.info(`resolved generic alias '${lookup_name}' -> '${substituted_string}'`);
+                     }
+
+                     const result = this.resolve(substituted_string, false, prop_metadata, alias_meta.file_path);
+
+                     if (this.z_$get_marker_kind(result.type_node)) {
+                        return {
+                           ...result,
+                           canonical_string: stringify_type_node(node),
+                           type_node: node
+                        };
+                     }
+
+                     return result;
+                  }
+               }
             }
 
-            case 'union': {
-               if (!node.variants.some((v) => v.kind === 'null')) {
-                  // UnionTypeNode
-                  node.variants.push(
-                     {
-                        kind: 'null'
+            let alias_target = effective_context_path
+               ? this.registry.get_type_alias_target(type_string, effective_context_path)
+               : undefined;
+
+            let alias_context_path = effective_context_path;
+
+            if (
+               !alias_target
+               && effective_context_path
+               && node.kind === 'identifier'
+            ) {
+               const resolved_id = this.registry.resolve_canonical_identifier(type_string, effective_context_path);
+
+               if (
+                  resolved_id
+                  && resolved_id.file_path !== effective_context_path
+               ) {
+                  alias_target = this.registry.get_type_alias_target(resolved_id.name, resolved_id.file_path);
+
+                  if (alias_target) {
+                     alias_context_path = resolved_id.file_path;
+                  }
+               }
+            }
+
+            if (alias_target) {
+               const result = this.resolve(alias_target, false, prop_metadata, alias_context_path);
+
+               if (this.z_$get_marker_kind(result.type_node)) {
+                  return {
+                     ...result,
+                     canonical_string: stringify_type_node(node),
+                     type_node: node
+                  };
+               }
+
+               return result;
+            }
+         }
+
+         if (
+            node.kind === 'identifier'
+            && effective_context_path
+         ) {
+            const resolved_id = this.registry.resolve_canonical_identifier(node.name, effective_context_path);
+            const canonical_id = `${resolved_id.file_path}::${resolved_id.name}`;
+
+            if (this.registry.distributed_definitions.has(canonical_id)) {
+               const aggregator_name = this.registry.distributed_definitions.get(canonical_id)!;
+
+               return this.resolve(aggregator_name, false, prop_metadata, effective_context_path);
+            }
+         }
+
+         const cache_key = `${type_string}|${is_optional_from_prop}|${prop_metadata?.enum_base_type ?? ''}|${effective_context_path ?? ''}`;
+
+         if (this.cache.has(cache_key)) {
+            const cached = this.cache.get(cache_key)!;
+
+            if (
+               cached.schema_layout
+               && cached.schema_layout.total_size === -1
+            ) {
+               const lookup_name = node.kind === 'identifier'
+                  ? node.name
+                  : cached.canonical_string;
+
+               const target_path = node.kind === 'identifier'
+                  ? node.path
+                  : undefined;
+
+               const real_layout = this.registry.get_schema_layout(
+                  lookup_name,
+                  target_path,
+                  effective_context_path
+               );
+
+               if (
+                  real_layout
+                  && real_layout.total_size !== -1
+               ) {
+                  const updated: ResolvedTypeInfo = {
+                     ...cached,
+                     schema_layout: real_layout,
+                     binary_type_info: {
+                        ...cached.binary_type_info,
+                        size: real_layout.total_size,
+                        alignment: real_layout.alignment,
+                        has_dynamic_data: real_layout.has_dynamic_data,
+                        element_count: cached.binary_type_info.element_count
                      }
+                  };
+
+                  this.cache.set(cache_key, updated);
+
+                  if (ENV.VERBOSE_BUILDTIME) {
+                     console.log(`refreshed placeholder for '${type_string}' with valid layout (size=${real_layout.total_size})`);
+                  }
+
+                  return updated;
+               }
+            }
+
+            if (
+               node.kind === 'identifier'
+               && cached.schema_layout
+            ) {
+               const lookup_name = node.name;
+               const target_path = node.path;
+
+               const real_layout = this.registry.get_schema_layout(
+                  lookup_name,
+                  target_path,
+                  effective_context_path
+               );
+
+               if (
+                  real_layout
+                  && real_layout !== cached.schema_layout
+                  && real_layout.total_size !== -1
+               ) {
+                  const updated: ResolvedTypeInfo = {
+                     ...cached,
+                     schema_layout: real_layout,
+                     binary_type_info: {
+                        ...cached.binary_type_info,
+                        size: real_layout.total_size,
+                        alignment: real_layout.alignment,
+                        has_dynamic_data: real_layout.has_dynamic_data,
+                        is_nested_struct: true,
+                        is_ptr: false
+                     }
+                  };
+
+                  this.cache.set(cache_key, updated);
+
+                  if (ENV.VERBOSE_BUILDTIME) {
+                     console.log(`updated cached layout for '${type_string}' with definitive registry layout (size=${real_layout.total_size}, props=${real_layout.properties.length})`);
+                  }
+
+                  return updated;
+               }
+            }
+
+            return cached;
+         }
+
+         if (ENV.VERBOSE_BUILDTIME) {
+            console.info(`received resolve request for type string: '${type_string}' (in ${effective_context_path ?? 'unknown'})`);
+         }
+
+         if (
+            this.alias_resolver
+            && node.kind === 'identifier'
+         ) {
+            const alias_hit = this.alias_resolver(node.name);
+
+            if (alias_hit) {
+               node.name = alias_hit.original_name;
+               node.path = alias_hit.file_path;
+               resolved_source_path = alias_hit.file_path;
+            }
+         }
+
+         if (node.kind === 'intersection') {
+            const flattened_parts = this.z_$flatten_intersection(node);
+            const marker_kind = this.z_$get_marker_kind(node);
+
+            if (marker_kind) {
+               const significant_parts = flattened_parts.filter(n => !this.z_$is_marker_node(n));
+
+               if (significant_parts.length >= 1) {
+                  const implementation_type_str = stringify_type_node(significant_parts[0]!);
+
+                  const implementation_result = this.resolve(
+                     implementation_type_str,
+                     false,
+                     prop_metadata,
+                     effective_context_path
                   );
+
+                  const final_result: ResolvedTypeInfo = {
+                     ...implementation_result,
+                     type_node: node,
+                     canonical_string: stringify_type_node(node),
+                     is_branded: true
+                  };
+
+                  this.cache.set(cache_key, final_result);
+
+                  return final_result;
+               }
+            }
+
+            const is_guerrero_branded = flattened_parts.some(n => this.z_$is_marker_node(n));
+            const significant_parts = flattened_parts.filter(n => !this.z_$is_marker_node(n));
+
+            if (
+               is_guerrero_branded
+               && significant_parts.length >= 1
+            ) {
+               let layout_node: TypeNode | undefined;
+               let logic_node: TypeNode | undefined;
+
+               for (const part of significant_parts) {
+                  const can_be_layout = this.strategy?.propgens
+                     .some((p) => p.can_handle_as_standalone?.(part));
+
+                  if (can_be_layout) {
+                     layout_node = part;
+                  } else if (part.kind === 'identifier') {
+                     logic_node = part;
+                  }
+               }
+
+               const target_node = layout_node ?? significant_parts[0]!;
+
+               const resolved_layout = this.resolve(
+                  stringify_type_node(target_node),
+                  false,
+                  prop_metadata,
+                  effective_context_path
+               );
+
+               let is_builtin = resolved_layout.is_builtin;
+
+               if (
+                  logic_node
+                  && this.strategy
+               ) {
+                  const logic_info = this.strategy.get_binary_info_for_node(
+                     this,
+                     //
+                     logic_node,
+                     undefined,
+                     effective_context_path
+                  );
+
+                  is_builtin = !!logic_info;
+               }
+
+               if (
+                  logic_node
+                  && logic_node.kind === 'identifier'
+                  && resolved_layout.schema_layout
+               ) {
+                  const meta = this.registry.get_class_metadata(logic_node.name, logic_node.path, effective_context_path);
+
+                  if (meta) {
+                     const layout_to_store = {
+                        ...resolved_layout.schema_layout,
+                        class_name: logic_node.name
+                     };
+
+                     this.registry.store_layout(logic_node.name, meta.file_path, layout_to_store);
+                  }
+               }
+
+               const final_result: ResolvedTypeInfo = {
+                  ...resolved_layout,
+                  canonical_string: logic_node
+                     ? stringify_type_node(logic_node)
+                     : resolved_layout.canonical_string,
+                  is_builtin: is_builtin,
+                  is_branded: true
+               };
+
+               this.cache.set(cache_key, final_result);
+
+               return final_result;
+            }
+
+            if (significant_parts.length === 1) {
+               const inner_type_str = stringify_type_node(significant_parts[0]!);
+               const result = this.resolve(inner_type_str, false, prop_metadata, effective_context_path);
+
+               this.cache.set(cache_key, result);
+
+               return result;
+            }
+
+            if (significant_parts.length > 1) {
+               node = {
+                  kind: 'intersection',
+                  types: significant_parts
+               };
+            }
+         }
+
+         if (!binary_type_info) {
+            binary_type_info = this.z_$get_binary_type_info_fallback(node, prop_metadata, effective_context_path);
+            is_builtin = false;
+         }
+
+         const canonical_string = stringify_type_node(node);
+
+         let schema_layout: SchemaLayout | undefined;
+         let interface_metadata: InterfaceMetadata | undefined;
+
+         switch (true) {
+            case (
+               !is_builtin
+               && node.kind === 'identifier'
+            ): {
+                  let lookup_name = node.name;
+                  let target_path = node.path;
+
+                  if (this.alias_resolver) {
+                     const resolved = this.alias_resolver(node.name);
+
+                     if (resolved) {
+                        lookup_name = resolved.original_name;
+                        target_path = resolved.file_path;
+                        resolved_source_path = target_path;
+                     }
+                  }
+
+                  if (ENV.VERBOSE_BUILDTIME) {
+                     console.log(`lookup schema for ${lookup_name}`);
+                  }
+
+                  schema_layout = this.registry.get_schema_layout(
+                     lookup_name,
+                     target_path,
+                     effective_context_path
+                  );
+
+                  if (ENV.VERBOSE_BUILDTIME) {
+                     if (schema_layout) {
+                        console.log(`layout for ${lookup_name} has ${schema_layout.properties.length} props`);
+                     } else {
+                        console.log(`no layout for ${lookup_name}`);
+                     }
+                  }
+
+                  if (!schema_layout) {
+                     interface_metadata = this.registry.get_interface_metadata(
+                        lookup_name,
+                        target_path,
+                        effective_context_path
+                     );
+
+                     if (interface_metadata) {
+                        binary_type_info = {
+                           size: POINTER_SIZE,
+                           alignment: POINTER_SIZE,
+                           is_ptr: true,
+                           is_dynamic: true,
+                           has_dynamic_data: true
+                        };
+                     }
+                  }
+
+                  break;
+               }
+
+            case (
+               is_builtin
+               && !!this.strategy
+               && this.strategy.propgens.some(p => p.can_handle_as_standalone?.(node))
+            ): {
+                  const view_info = this.strategy.get_or_generate_view_and_schema_for_type(
+                     type_string,
+                     effective_context_path
+                  );
+
+                  schema_layout = view_info.schema;
+
+                  break;
+               }
+
+            default: {
+               if (
+                  is_builtin
+                  || node.kind !== 'identifier'
+               ) {
+                  schema_layout = {
+                     class_name: canonical_string,
+                     total_size: binary_type_info.size,
+                     alignment: binary_type_info.alignment,
+                     has_dynamic_data: binary_type_info.has_dynamic_data ?? false,
+                     properties: []
+                  };
                }
 
                break;
             }
+         }
 
-            default: {
-               node = {
-                  kind: 'union',
-                  variants: [
-                     node,
-                     {
-                        kind: 'null'
-                     }
-                  ],
-               };
+         const result: ResolvedTypeInfo = {
+            type_node: node,
+            binary_type_info,
+            canonical_string,
+            schema_layout,
+            interface_metadata,
+            is_builtin,
+            source_path: resolved_source_path,
+            is_branded: is_explicit_reflectable_struct
+               || this.z_$is_marker_node(node)
+               || !!this.z_$get_marker_kind(node)
+         };
 
-               break;
+         this.cache.set(cache_key, result);
+
+         return result;
+      } finally {
+         this.active_resolutions.delete(resolution_key);
+      }
+   }
+
+   z_$expand_typeof_nodes_recursively(
+      node: TypeNode,
+      context_path: string
+   ): TypeNode {
+      switch (node.kind) {
+         case 'typeof': {
+            let lookup_name = node.name;
+            let target_path = context_path;
+
+            if (this.alias_resolver) {
+               const resolved_alias = this.alias_resolver(node.name);
+
+               if (resolved_alias) {
+                  lookup_name = resolved_alias.original_name;
+                  target_path = resolved_alias.file_path;
+               }
+            }
+
+            const resolved_id = this.registry.resolve_canonical_identifier(lookup_name, target_path);
+            const constant_meta = this.registry.constants.get(resolved_id.file_path)?.get(resolved_id.name);
+
+            if (
+               !constant_meta
+               || !constant_meta.has_value
+            ) {
+               throw new Error(`failed to resolve 'typeof ${node.name}': symbol not found or has no static value in context ${resolved_id.file_path}`);
+            }
+
+            const val = constant_meta.value;
+            let replacement: TypeNode;
+
+            switch (typeof val) {
+               case 'string': {
+                  try {
+                     replacement = new TypeParser(val).parse();
+
+                     this.z_$resolve_identifiers_in_node(replacement, resolved_id.file_path);
+                  } catch {
+                     replacement = {
+                        kind: 'string_literal',
+                        value: val
+                     };
+                  }
+
+                  break;
+               }
+
+               case 'number':
+               case 'boolean':
+               case 'bigint': {
+                  replacement = {
+                     kind: 'identifier',
+                     name: String(val)
+                  };
+
+                  break;
+               }
+
+               default: {
+                  throw new Error(`'typeof ${node.name}' resolved to unsupported value type: ${typeof val}`);
+               }
+            }
+
+            return this.z_$expand_typeof_nodes_recursively(replacement, resolved_id.file_path);
+         }
+
+         case 'generic': {
+            return {
+               ...node,
+               type_arguments: node.type_arguments
+                  .map((arg) => this.z_$expand_typeof_nodes_recursively(arg, context_path))
+            };
+         }
+
+         case 'array': {
+            return {
+               ...node,
+               element_type: this.z_$expand_typeof_nodes_recursively(node.element_type, context_path)
+            };
+         }
+
+         case 'union': {
+            return {
+               ...node,
+               variants: node.variants
+                  .map((v) => this.z_$expand_typeof_nodes_recursively(v, context_path))
+            };
+         }
+
+         case 'intersection': {
+            return {
+               ...node,
+               types: node.types
+                  .map((t) => this.z_$expand_typeof_nodes_recursively(t, context_path))
+            };
+         }
+
+         case 'tuple': {
+            return {
+               ...node,
+               element_types: node.element_types
+                  .map((e) => this.z_$expand_typeof_nodes_recursively(e, context_path))
+            };
+         }
+
+         default: {
+            return node;
+         }
+      }
+   }
+
+   z_$substitute_generics(
+      node: TypeNode,
+      mapping: Map<string, TypeNode>
+   ): TypeNode {
+      switch (node.kind) {
+         case 'identifier': {
+            if (mapping.has(node.name)) {
+               return structuredClone(mapping.get(node.name))!;
+            }
+
+            return {
+               ...node
+            };
+         }
+
+         case 'array': {
+            return {
+               ...node,
+               element_type: this.z_$substitute_generics(node.element_type, mapping)
+            };
+         }
+
+         case 'generic': {
+            return {
+               ...node,
+               type_arguments: node.type_arguments
+                  .map((arg) => this.z_$substitute_generics(arg, mapping))
+            };
+         }
+
+         case 'union': {
+            return {
+               ...node,
+               variants: node.variants
+                  .map((v) => this.z_$substitute_generics(v, mapping))
+            };
+         }
+
+         case 'intersection': {
+            return {
+               ...node,
+               types: node.types
+                  .map((t) => this.z_$substitute_generics(t, mapping))
+            };
+         }
+
+         case 'tuple': {
+            return {
+               ...node,
+               element_types: node.element_types
+                  .map((e) => this.z_$substitute_generics(e, mapping))
+            };
+         }
+
+         default: {
+            return {
+               ...node
+            };
+         }
+      }
+   }
+
+   z_$flatten_intersection(node: TypeNode): TypeNode[] {
+      if (node.kind === 'intersection') {
+         return node.types
+            .flatMap((t) => this.z_$flatten_intersection(t));
+      }
+
+      return [node];
+   }
+
+   z_$is_marker_node(node: TypeNode): boolean {
+      if (node.kind === 'object') {
+         return node.properties
+            .some((p) => (p.key === 'z_$guerrero' || p.key === 'z_$tddi')
+               && p.value === true);
+      }
+
+      return false;
+   }
+
+   z_$get_marker_kind(node: TypeNode): string | undefined {
+      if (node.kind === 'object') {
+         const kind_prop = node.properties.find(p => p.key === 'z_$kind');
+
+         if (
+            kind_prop
+            && typeof kind_prop.value === 'string'
+         ) {
+            return kind_prop.value;
+         }
+      }
+
+      if (node.kind === 'intersection') {
+         for (const part of node.types) {
+            const kind = this.z_$get_marker_kind(part);
+
+            if (kind) {
+               return kind;
             }
          }
       }
 
-      let binary_type_info: BinaryTypeInfo;
-
-      try {
-         binary_type_info = this.#get_binary_type_info_from_node(node, prop_metadata);
-      } catch (e) {
-         if (e.message.startsWith('unknown or unresolved type')) {
-            throw new Error(`unknown or unresolved type '${type_string}'`, { cause: e });
-         }
-
-         throw e;
-      }
-
-      const canonical_string = stringify_type_node(node);
-
-      let schema_layout: SchemaLayout | undefined;
-
-      if (node.kind === 'identifier') {
-         schema_layout = this.registry.get_schema_layout(node.name);
-      } else if (
-         this.strategy
-         && this.strategy.propgens.some(p => p.can_handle_as_standalone?.(node))
-      ) {
-         const view_info = this.strategy.get_or_generate_view_and_schema_for_type(type_string);
-
-         schema_layout = view_info.schema;
-      } else {
-         schema_layout = {
-            class_name: canonical_string,
-            total_size: binary_type_info.size,
-            alignment: binary_type_info.alignment,
-            has_dynamic_data: binary_type_info.has_dynamic_data ?? false,
-            properties: []
-         };
-      }
-
-      const result: ResolvedTypeInfo = {
-         type_node: node,
-         binary_type_info,
-         canonical_string,
-         schema_layout,
-      };
-
-      this.cache.set(cache_key, result);
-
-      return result;
+      return;
    }
 
-   #get_binary_type_info_from_node(
+   z_$has_marker_kind(node: TypeNode): boolean {
+      return this.z_$get_marker_kind(node) != null;
+   }
+
+   z_$resolve_identifiers_in_node(
       node: TypeNode,
-      prop_metadata?: MetadataProperty
+      context_file_path: string
+   ): void {
+      switch (node.kind) {
+         case 'identifier': {
+            let lookup_name = node.name;
+            let target_path = context_file_path;
+
+            if (this.alias_resolver) {
+               const resolved_alias = this.alias_resolver(node.name);
+
+               if (resolved_alias) {
+                  lookup_name = resolved_alias.original_name;
+                  target_path = resolved_alias.file_path;
+               }
+            }
+
+            const resolved = this.registry.resolve_canonical_identifier(lookup_name, target_path);
+
+            if (
+               resolved
+               && resolved.name
+            ) {
+               node.name = resolved.name;
+
+               if (resolved.file_path) {
+                  node.path = resolved.file_path;
+               }
+            }
+
+            break;
+         }
+
+         case 'generic': {
+            for (const arg of node.type_arguments) {
+               this.z_$resolve_identifiers_in_node(arg, context_file_path);
+            }
+
+            break;
+         }
+
+         case 'array': {
+            this.z_$resolve_identifiers_in_node(node.element_type, context_file_path);
+
+            break;
+         }
+
+         case 'tuple': {
+            for (const el of node.element_types) {
+               this.z_$resolve_identifiers_in_node(el, context_file_path);
+            }
+
+            break;
+         }
+
+         case 'union': {
+            for (const v of node.variants) {
+               this.z_$resolve_identifiers_in_node(v, context_file_path);
+            }
+
+            break;
+         }
+
+         case 'intersection': {
+            for (const t of node.types) {
+               this.z_$resolve_identifiers_in_node(t, context_file_path);
+            }
+
+            break;
+         }
+
+         case 'typeof': {
+            let lookup_name = node.name;
+            let target_path = context_file_path;
+
+            if (this.alias_resolver) {
+               const resolved_alias = this.alias_resolver(node.name);
+
+               if (resolved_alias) {
+                  lookup_name = resolved_alias.original_name;
+                  target_path = resolved_alias.file_path;
+               }
+            }
+
+            const resolved = this.registry.resolve_canonical_identifier(lookup_name, target_path);
+
+            node.name = resolved.name;
+            node.path = resolved.file_path;
+
+            break;
+         }
+      }
+   }
+
+   z_$get_binary_type_info_fallback(
+      node: TypeNode,
+      prop_metadata?: MetadataProperty,
+      context_file_path?: string
    ): BinaryTypeInfo {
       switch (node.kind) {
+         case 'null': {
+            return {
+               size: 0,
+               alignment: 1,
+               is_optional: true
+            };
+         }
+
+         case 'string_literal': {
+            return {
+               size: POINTER_SIZE,
+               alignment: POINTER_SIZE,
+               is_dynamic: true,
+               has_dynamic_data: true,
+               is_ptr: true
+            };
+         }
+
+         case 'array': {
+            return {
+               size: POINTER_SIZE,
+               alignment: POINTER_SIZE,
+               is_dynamic: true,
+               has_dynamic_data: true,
+               is_ptr: true,
+               element_type: stringify_type_node(node.element_type)
+            };
+         }
+
+         case 'generic': {
+            return {
+               size: POINTER_SIZE,
+               alignment: POINTER_SIZE,
+               is_dynamic: true,
+               has_dynamic_data: true,
+               is_ptr: true
+            };
+         }
+
          case 'union': {
             const non_null_variants = node.variants
                .filter(s => s.kind !== 'null')
@@ -166,38 +1037,42 @@ export class TypeResolver implements ITypeResolver {
                   (variant_node) => {
                      const variant_type_str = stringify_type_node(variant_node);
 
-                     const resolved = this.resolve(
+                     const info = this.resolve(
                         variant_type_str,
                         false,
+                        // @ts-expect-error
                         {
                            ...prop_metadata,
                            type: variant_type_str
-                        } as MetadataProperty
+                        },
+                        context_file_path
                      );
 
                      return {
                         node: variant_node,
-                        binary_info: resolved.binary_type_info,
-                        schema: resolved.schema_layout
+                        binary_info: info.binary_type_info,
+                        schema: info.schema_layout
                      };
                   }
                );
 
             if (non_null_variants.every(v => v.binary_info.is_ptr)) {
-               const variants_meta: UnionVariantMetadata[] = non_null_variants.map(
-                  (v, i) => ({
+               const variants_meta: UnionVariantMetadata[] = non_null_variants
+                  .map((v, i) => ({
                      type_string: stringify_type_node(v.node),
                      tag: i + 1,
                      binary_info: v.binary_info,
                      schema: v.schema,
-                  })
-               );
+                  }));
+
+               const has_dynamic_data = non_null_variants
+                  .some((v) => v.binary_info.has_dynamic_data);
 
                return {
                   size: POINTER_SIZE,
                   alignment: POINTER_SIZE,
                   is_dynamic: true,
-                  has_dynamic_data: true,
+                  has_dynamic_data: has_dynamic_data,
                   is_ptr: true,
                   is_optional: true,
                   is_union: true,
@@ -228,8 +1103,8 @@ export class TypeResolver implements ITypeResolver {
                   }
                );
 
-            const data_offset_after_tag = align_offset(1, max_alignment);
-            const total_size = data_offset_after_tag + max_size;
+            const data_offset = (1 + (max_alignment - 1)) & ~(max_alignment - 1);
+            const total_size = data_offset + max_size;
 
             return {
                is_union: true,
@@ -241,208 +1116,130 @@ export class TypeResolver implements ITypeResolver {
             };
          }
 
-         case 'primitive': {
-            if (node.name === 'str') {
-               return {
-                  size: POINTER_SIZE,
-                  alignment: POINTER_SIZE,
-                  is_dynamic: true,
-                  has_dynamic_data: true,
-                  is_ptr: true
-               };
-            }
-
-            if (FIXED_PRIMITIVE_TYPE_DETAILS.has(node.name)) {
-               const details = FIXED_PRIMITIVE_TYPE_DETAILS.get(node.name)!;
-
-               return {
-                  size: details.size,
-                  alignment: details.alignment
-               };
-            }
-
-            break;
-         }
-
-         case 'fixed_array': {
-            let element_schema: SchemaLayout;
-
-            const element_type_str = stringify_type_node(node.element_type);
-            const resolved_element = this.resolve(element_type_str);
-            const element_info = resolved_element.binary_type_info;
-            const element_view_info = this.strategy?.get_or_generate_view_and_schema_for_type(element_type_str);
-
-            if (element_view_info) {
-               element_schema = element_view_info.schema;
-            } else {
-               let class_name_for_schema = resolved_element.canonical_string;
-
-               if (
-                  this.strategy
-                  && FIXED_PRIMITIVE_TYPE_DETAILS.has(class_name_for_schema)
-               ) {
-                  class_name_for_schema = this.strategy.get_type_name_for_codegen(class_name_for_schema);
-               }
-
-               element_schema = resolved_element.schema_layout ?? {
-                  class_name: class_name_for_schema,
-                  total_size: element_info.size,
-                  alignment: element_info.alignment,
-                  has_dynamic_data: element_info.has_dynamic_data ?? false,
-                  properties: []
-               };
-            }
-
-            return {
-               size: element_info.size * node.count,
-               alignment: element_info.alignment,
-               element_type: element_type_str,
-               element_count: node.count,
-               is_nested_struct: element_info.is_nested_struct,
-               has_dynamic_data: element_info.has_dynamic_data,
-               element_schema: element_schema,
-            };
-         }
-
-         case 'tuple': {
-            let current_offset = 0;
-            let max_alignment = 1;
-            let has_dynamic_data = false;
-
-            const element_schemas: SchemaLayout[] = [];
-
-            for (const element_type of node.element_types) {
-               let element_schema: SchemaLayout;
-
-               const element_type_str = stringify_type_node(element_type);
-               const resolved_element = this.resolve(element_type_str);
-               const element_info = resolved_element.binary_type_info;
-               const element_view_info = this.strategy?.get_or_generate_view_and_schema_for_type(element_type_str);
-
-               if (element_view_info) {
-                  element_schema = element_view_info.schema;
-               } else {
-                  let class_name_for_schema = resolved_element.canonical_string;
-
-                  if (
-                     this.strategy
-                     && FIXED_PRIMITIVE_TYPE_DETAILS.has(class_name_for_schema)
-                  ) {
-                     class_name_for_schema = this.strategy.get_type_name_for_codegen(class_name_for_schema);
-                  }
-
-                  element_schema = resolved_element.schema_layout ?? {
-                     class_name: class_name_for_schema,
-                     total_size: element_info.size,
-                     alignment: element_info.alignment,
-                     has_dynamic_data: element_info.has_dynamic_data ?? false,
-                     properties: []
-                  };
-               }
-
-               element_schemas.push(element_schema);
-
-               max_alignment = Math.max(max_alignment, element_info.alignment);
-
-               if (element_info.has_dynamic_data) {
-                  has_dynamic_data = true;
-               }
-
-               current_offset = align_offset(current_offset, element_info.alignment);
-               current_offset += element_info.size;
-            }
-
-            const total_size = align_offset(current_offset, max_alignment);
-
-            return {
-               is_tuple: true,
-               size: total_size,
-               alignment: max_alignment,
-               has_dynamic_data: has_dynamic_data,
-               element_schemas: element_schemas
-            };
-         }
-
-         case 'dynamic_array':
-         case 'map':
-         case 'set':
-         case 'sparseset': {
-            let key_type: string | undefined;
-            let element_type: string | undefined;
-            let key_schema: SchemaLayout | undefined;
-            let element_schema: SchemaLayout | undefined;
-
-            switch (node.kind) {
-               case 'sparseset': {
-                  break;
-               }
-
-               case 'map': {
-                  key_type = stringify_type_node((node as MapTypeNode).key_type);
-                  element_type = stringify_type_node((node as MapTypeNode).value_type);
-
-                  if (this.strategy) {
-                     key_schema = this.strategy.get_or_generate_view_and_schema_for_type(key_type).schema;
-                     element_schema = this.strategy.get_or_generate_view_and_schema_for_type(element_type).schema;
-                  }
-
-                  break;
-               }
-
-               default: {
-                  element_type = stringify_type_node((node as DynamicArrayTypeNode | SetTypeNode).element_type);
-
-                  if (this.strategy) {
-                     element_schema = this.strategy.get_or_generate_view_and_schema_for_type(element_type).schema;
-                  }
-
-                  break;
-               }
-            }
-
+         case 'function': {
             return {
                size: POINTER_SIZE,
                alignment: POINTER_SIZE,
                is_dynamic: true,
                has_dynamic_data: true,
-               is_ptr: true,
-               element_type,
-               key_type,
-               key_schema,
-               element_schema,
+               is_ptr: true
             };
          }
 
          case 'identifier': {
-            const alias_target = this.registry.get_type_alias_target(node.name);
+            const name = node.name;
 
-            if (alias_target) {
-               const new_node = new TypeParser(alias_target).parse();
-
-               return this.#get_binary_type_info_from_node(new_node, prop_metadata);
+            if (
+               name === 'true'
+               || name === 'false'
+            ) {
+               return {
+                  size: 1,
+                  alignment: 1,
+                  is_optional: false
+               };
             }
 
-            const enum_meta = this.registry.get_class_metadata(node.name);
+            // TODO: don't hard code this shit
+            if (
+               name === 'boolean'
+               || name === 'number'
+               || name === 'string'
+               || name === 'any'
+               || name === 'unknown'
+            ) {
+               return {
+                  size: POINTER_SIZE,
+                  alignment: POINTER_SIZE,
+                  is_ptr: true,
+                  is_dynamic: true,
+                  has_dynamic_data: true
+               };
+            }
 
-            if (enum_meta?.definition_type === 'enum') {
-               const base_type = prop_metadata?.enum_base_type ?? 'u8';
-               const details = FIXED_PRIMITIVE_TYPE_DETAILS.get(base_type)!;
-               const max_val = details.max_value!;
+            if (!Number.isNaN(Number(name))) {
+               return {
+                  size: 4,
+                  alignment: 4
+               };
+            }
 
-               for (const member of enum_meta.enum_members!) {
-                  if (member.value > max_val) {
-                     throw new Error(`enum member '${enum_meta.class_name}.${member.name}' value (${member.value}) exceeds the maximum value for its base type '${base_type}' (${max_val})`);
-                  }
+            if (name.startsWith('___intr_')) {
+               return {
+                  size: 0,
+                  alignment: 1,
+                  is_nested_struct: true
+               };
+            }
+
+            if (name === 'Struct') {
+               return {
+                  size: 0,
+                  alignment: 1,
+                  is_nested_struct: true
+               };
+            }
+
+            if (name === 'PointerView') {
+               return {
+                  size: POINTER_SIZE,
+                  alignment: POINTER_SIZE,
+                  is_ptr: true,
+                  has_dynamic_data: false
+               };
+            }
+
+            if (this.registry.distributed_enums.has(name)) {
+               const bucket = this.registry.distributed_enums.get(name)!;
+               const count = bucket.members.size;
+
+               let size = 1;
+
+               if (count > 255) {
+                  size = 2;
+               }
+
+               if (count > 65535) {
+                  size = 4;
                }
 
                return {
-                  size: details.size,
-                  alignment: details.alignment,
+                  size: size,
+                  alignment: size,
                   is_enum: true
                };
             }
 
-            const layout = this.registry.get_schema_layout(node.name);
+            let lookup_name = name;
+            let target_path = context_file_path;
+
+            if (this.alias_resolver) {
+               const resolved_alias = this.alias_resolver(name);
+
+               if (resolved_alias) {
+                  lookup_name = resolved_alias.original_name;
+                  target_path = resolved_alias.file_path;
+               }
+            }
+
+            const enum_meta = this.registry.get_class_metadata(lookup_name, undefined, target_path);
+
+            if (enum_meta?.definition_type === 'enum') {
+               throw new Error(`strategy failed to provide binary info for enum '${name}'. ensure the appropriate propgen is active`);
+            }
+
+            if (enum_meta?.is_abstract) {
+               return {
+                  size: POINTER_SIZE,
+                  alignment: POINTER_SIZE,
+                  is_abstract_type: true,
+                  has_dynamic_data: true,
+                  is_ptr: true,
+                  is_dynamic: true
+               };
+            }
+
+            const layout = this.registry.get_schema_layout(lookup_name, node.path, target_path);
 
             if (layout) {
                return {
@@ -453,10 +1250,40 @@ export class TypeResolver implements ITypeResolver {
                };
             }
 
-            throw new Error(`type '${stringify_type_node(node)}' is not a valid guerrero type. properties in a reflectable class must be guerrero complaint`);
+            const interface_meta = this.registry.get_interface_metadata(lookup_name, node.path, target_path);
+
+            if (interface_meta) {
+               return {
+                  size: POINTER_SIZE,
+                  alignment: POINTER_SIZE,
+                  is_ptr: true,
+                  is_dynamic: true,
+                  has_dynamic_data: true
+               };
+            }
+
+            if (
+               this.validation_mode === 'loose'
+               || ENV.BUILDTIME_GUERRERO_IGNORE_TYPE_ERRORS
+               || !context_file_path
+            ) {
+               return {
+                  size: POINTER_SIZE,
+                  alignment: POINTER_SIZE,
+                  is_ptr: true,
+                  is_dynamic: true,
+                  has_dynamic_data: true
+               };
+            }
+
+            throw new Error(`unknown struct type '${stringify_type_node(node)}' in file '${context_file_path}'`);
+         }
+
+         case 'typeof': {
+            throw new Error(`internal error: 'typeof' node reached binary info fallback`);
          }
       }
 
-      throw new Error(`unknown or unresolved type during layout calculation: '${stringify_type_node(node)}'`);
+      throw new Error(`unsupported structural type '${stringify_type_node(node)}' at core level`);
    }
 }

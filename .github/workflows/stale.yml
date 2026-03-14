@@ -4,7 +4,7 @@ name: close stale issues and prs
 
 on:
    schedule:
-      - cron: "0 5 * * *" # run daily at 5:00 am
+      - cron: '0 5 * * *' # run daily at 5:00 am
 
 permissions:
    issues: write
@@ -22,7 +22,7 @@ jobs:
               # configuration for issues
               days-before-issue-stale: 90
               days-before-issue-close: 14
-              stale-issue-label: "stale"
+              stale-issue-label: 'stale'
               stale-issue-message: >
                  this issue has been automatically marked as stale because it has not had
                  recent activity. it will be closed if no further activity occurs. thank you
@@ -31,7 +31,7 @@ jobs:
               # configuration for pull requests
               days-before-pr-stale: 90
               days-before-pr-close: 14
-              stale-pr-label: "stale"
+              stale-pr-label: 'stale'
               stale-pr-message: >
                  this pull request has been automatically marked as stale because it has not had
                  recent activity. it will be closed if no further activity occurs. thank you

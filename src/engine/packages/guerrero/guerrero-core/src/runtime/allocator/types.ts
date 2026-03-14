@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,7 +8,7 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core/src/runtime/allocator/types.ts
  */
 
-import type { IView, IViewConstructor, Pointer } from '@eldritch-engine/type-utils/guerrero/index';
+import type { Pointer } from '@eldritch-engine/type-utils/guerrero/index';
 
 /** opaque type representing a memory pool managed by tlsf */
 export type TlsfPool = ArrayBufferLike;
@@ -39,26 +39,6 @@ export interface TlsfBlockInfo {
 
 /** walker function type for tlsf_walk_pool */
 export type TlsfWalker = (info: TlsfBlockInfo, user_data?: unknown) => void;
-
-/** */
-export interface TlsfControl {
-   /** sentinel block for empty lists. points to itself */
-   block_null_next_free: Pointer; // conceptually control.block_null.next_free
-   block_null_prev_free: Pointer; // conceptually control.block_null.prev_free
-
-   /** bitmap of first-level lists that have at least one free block */
-   fl_bitmap: number; // unsigned int
-   /** array of bitmaps for second-level lists */
-   sl_bitmap: Uint32Array; // unsigned int sl_bitmap[FL_INDEX_COUNT];
-
-   /**
-    * heads of the free lists
-    * 
-    * `blocks[fl][sl]` stores the offset of the first block in the free list for that FLI/SLI combination
-    */
-   blocks: Pointer[][]; // block_header_t* blocks[FL_INDEX_COUNT][SL_INDEX_COUNT];
-   // this will be (number | undefined)[][] or similar, storing offsets
-}
 
 /**
  * represents a handle to an allocation made by TlsfAllocator
@@ -111,26 +91,14 @@ export interface TlsfStatistics {
 
    /** counter for successful and failed allocate() */
    total_allocate_calls: number;
-   /** counter for successful and no-op free() */
+   /** counter for successful and nop free() */
    total_free_calls: number;
    /** counter for reallocate() */
    total_reallocate_calls: number;
-   /** counter for allocations that returned GLOBAL_NULL_POINTER */
+   /** counter for allocations that returned NULLPTR */
    failed_allocate_calls: number;
    /** counter for successful allocations */
    successful_allocate_calls: number;
    /** counter for frees that actually freed a block */
    successful_free_calls: number;
-}
-
-/** represents a single node in the allocation tree for debugging and visualization */
-export interface AllocationNode {
-   /** the user pointer for this allocation */
-   ptr: Pointer;
-   /** the constructor of the IView that "owns" the data at this pointer */
-   owner: IViewConstructor<IView>;
-   /** the pointer to the parent allocation node, or `null` if this is a root allocation */
-   parent_ptr?: Pointer;
-   /** a set of pointers to direct child allocation nodes */
-   children: Set<Pointer>;
 }

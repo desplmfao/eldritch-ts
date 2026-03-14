@@ -1,6 +1,6 @@
 {
    "name": "@eldritch-engine/plugin-assets-adapter-browser",
-   "version": "0.1.0-pre.alpha.1",
+   "version": "0.1.0-pre.alpha.2",
    "description": "",
    "license": "MPL-2.0",
    "private": false,
@@ -25,7 +25,7 @@
    },
    "dependencies": {
       "@eldritch-engine/ecs-core": "workspace:*",
-      "@eldritch-engine/logger": "workspace:*",
+      "@eldritch-engine/logger-core": "workspace:*",
       "@eldritch-engine/plugin-assets-core": "workspace:*",
       "@eldritch-engine/reflect": "workspace:*",
       "@eldritch-engine/type-utils": "workspace:*"

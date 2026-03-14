@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -11,13 +11,13 @@
 /** a data structure optimized for storing sets of integers */
 export class SparseSet {
    /** tightly packed array of values */
-   #dense: number[];
+   z_$dense: number[];
    /** maps value -> index in dense array */
-   #sparse: Map<number, number>;
+   z_$sparse: Map<number, number>;
    /** current number of elements in the set */
-   #size: number;
+   z_$size: number;
    /** current allocated size of dense array */
-   #capacity: number;
+   z_$capacity: number;
 
    constructor(
       initial_values_or_capacity?: Iterable<number> | number | null,
@@ -33,10 +33,10 @@ export class SparseSet {
          resolved_initial_capacity = initial_capacity_if_values_provided ?? resolved_initial_capacity;
       }
 
-      this.#capacity = Math.max(1, resolved_initial_capacity);
-      this.#dense = new Array(this.#capacity);
-      this.#sparse = new Map();
-      this.#size = 0;
+      this.z_$capacity = Math.max(1, resolved_initial_capacity);
+      this.z_$dense = new Array(this.z_$capacity);
+      this.z_$sparse = new Map();
+      this.z_$size = 0;
 
       if (values_to_add) {
          for (const value of values_to_add) {
@@ -47,16 +47,16 @@ export class SparseSet {
 
    /** gets the current number of elements in the set */
    get size(): number {
-      return this.#size;
+      return this.z_$size;
    }
 
    /** checks if a value exists in the set */
    has(
       value: number
    ): boolean {
-      const sparse_index = this.#sparse.get(value);
+      const sparse_index = this.z_$sparse.get(value);
 
-      return sparse_index != null && sparse_index < this.#size && this.#dense[sparse_index] === value;
+      return sparse_index != null && sparse_index < this.z_$size && this.z_$dense[sparse_index] === value;
    }
 
    /** adds a value to the set */
@@ -67,15 +67,15 @@ export class SparseSet {
          return false;
       }
 
-      if (this.#size >= this.#capacity) {
-         this.#grow();
+      if (this.z_$size >= this.z_$capacity) {
+         this.z_$grow();
       }
 
-      const index = this.#size;
+      const index = this.z_$size;
 
-      this.#dense[index] = value;
-      this.#sparse.set(value, index);
-      this.#size++;
+      this.z_$dense[index] = value;
+      this.z_$sparse.set(value, index);
+      this.z_$size++;
 
       return true;
    }
@@ -84,28 +84,28 @@ export class SparseSet {
    delete(
       value: number
    ): boolean {
-      const index_to_remove = this.#sparse.get(value);
+      const index_to_remove = this.z_$sparse.get(value);
 
-      if (index_to_remove == null || index_to_remove >= this.#size || this.#dense[index_to_remove] !== value) {
+      if (index_to_remove == null || index_to_remove >= this.z_$size || this.z_$dense[index_to_remove] !== value) {
          return false;
       }
 
-      const last_index = this.#size - 1;
-      const last_value = this.#dense[last_index]!;
+      const last_index = this.z_$size - 1;
+      const last_value = this.z_$dense[last_index]!;
 
-      this.#dense[index_to_remove] = last_value;
-      this.#sparse.set(last_value, index_to_remove);
+      this.z_$dense[index_to_remove] = last_value;
+      this.z_$sparse.set(last_value, index_to_remove);
 
-      this.#sparse.delete(value);
-      this.#size--;
+      this.z_$sparse.delete(value);
+      this.z_$size--;
 
       return true;
    }
 
    /** removes all elements from the set */
    clear(): void {
-      this.#sparse.clear();
-      this.#size = 0;
+      this.z_$sparse.clear();
+      this.z_$size = 0;
    }
 
    /**
@@ -114,8 +114,8 @@ export class SparseSet {
     * iterates over the packed dense array
     */
    *values(): IterableIterator<number> {
-      for (let i = 0; i < this.#size; i++) {
-         yield this.#dense[i]!;
+      for (let i = 0; i < this.z_$size; i++) {
+         yield this.z_$dense[i]!;
       }
    }
 
@@ -134,17 +134,17 @@ export class SparseSet {
    }
 
    /** doubles the capacity of the dense array */
-   #grow(): void {
-      this.#capacity *= 2;
-      const old_dense = this.#dense;
-      this.#dense = new Array(this.#capacity);
+   z_$grow(): void {
+      this.z_$capacity *= 2;
+      const old_dense = this.z_$dense;
+      this.z_$dense = new Array(this.z_$capacity);
 
-      for (let i = 0; i < this.#size; i++) {
-         this.#dense[i] = old_dense[i]!;
+      for (let i = 0; i < this.z_$size; i++) {
+         this.z_$dense[i] = old_dense[i]!;
       }
 
       /// #if LOGGER_HAS_TRACE
-      console.debug(`grew dense array capacity to ${this.#capacity}`);
+      console.debug(`grew dense array capacity to ${this.z_$capacity}`);
       /// #endif
    }
 }

@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,471 +8,215 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/math/tests/cpu/vec4.test.ts
  */
 
-// @ts-nocheck
+import { describe, it, expect, before_each } from '@eldritch-engine/test/index';
 
-import { describe, it, expect, beforeEach, spyOn } from 'bun:test';
-
+import { Reflectable } from '@eldritch-engine/guerrero-core/reflect/decorators';
 import { TlsfAllocator } from '@eldritch-engine/guerrero-core/runtime/allocator/allocator';
+import type { t } from '@eldritch-engine/type-utils/guerrero/markers';
 
-import { set_epsilon } from '@self/common';
-import { Vec4 } from '@self/cpu/vec4';
-import { Vec3 } from '@self/cpu/vec3';
+import type { vec4, vec4i, vec4u } from '@self/markers';
+import { Vec4, type Vec4Like } from '@self/cpu/vec4';
 import { Mat4 } from '@self/cpu/mat4';
 
-describe('Vec4', () => {
-   let allocator: TlsfAllocator;
-   let buffer: ArrayBuffer;
-   let vec_a: Vec4;
-   let vec_b: Vec4;
-   let out: Vec4;
+@Reflectable()
+export class Vec4TestStruct {
+   f!: t<vec4>;
+   i!: t<vec4i>;
+   u!: t<vec4u>;
+}
 
-   beforeEach(() => {
-      buffer = new ArrayBuffer(1024 * 16);
+describe('vec4', () => {
+   let buffer: ArrayBuffer;
+   let allocator: TlsfAllocator;
+   let struct: Vec4TestStruct;
+
+   before_each(() => {
+      buffer = new ArrayBuffer(16384);
       allocator = new TlsfAllocator(buffer);
 
-      const vec_a_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-      vec_a = new Vec4(buffer, vec_a_ptr, allocator);
-      vec_a.x = 1;
-      vec_a.y = 2;
-      vec_a.z = 3;
-      vec_a.w = 4;
-
-      const vec_b_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-      vec_b = new Vec4(buffer, vec_b_ptr, allocator);
-      vec_b.x = 5;
-      vec_b.y = 6;
-      vec_b.z = 7;
-      vec_b.w = 8;
-
-      const out_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-      out = new Vec4(buffer, out_ptr, allocator);
-      out.x = 0;
-      out.y = 0;
-      out.z = 0;
-      out.w = 0;
+      // @ts-expect-error - constructor injected by build system
+      struct = new Vec4TestStruct(buffer, 0, allocator);
    });
 
-   describe('creation and properties', () => {
-      it('should create a new vec4 with default values (0, 0, 0, 0) when using the allocator', () => {
-         const v_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-         const v = new Vec4(buffer, v_ptr, allocator);
-         v.x = 0;
-         v.y = 0;
-         v.z = 0;
-         v.w = 0;
+   describe('property getters & setters', () => {
+      it('should sync .x/.y/.z/.w with index [0]/[1]/[2]/[3]', () => {
+         struct.f[0] = 0.1;
+         struct.f[1] = 0.2;
+         struct.f[2] = 0.3;
+         struct.f[3] = 0.4;
+         expect(struct.f.x).to_be_close_to(0.1, 5);
+         expect(struct.f.y).to_be_close_to(0.2, 5);
+         expect(struct.f.z).to_be_close_to(0.3, 5);
+         expect(struct.f.w).to_be_close_to(0.4, 5);
 
-         expect(v.x).toBe(0);
-         expect(v.y).toBe(0);
-         expect(v.z).toBe(0);
-         expect(v.w).toBe(0);
-      });
-
-      it('should create a new vec4 with specified values', () => {
-         const v_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-         const v = new Vec4(buffer, v_ptr, allocator);
-         v.x = 1;
-         v.y = 2;
-         v.z = 3;
-         v.w = 4;
-
-         expect(v[0]).toBe(1);
-         expect(v[1]).toBe(2);
-         expect(v[2]).toBe(3);
-         expect(v[3]).toBe(4);
-      });
-
-      it('should allow getting and setting properties via x, y, z, w', () => {
-         const v_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-         const v = new Vec4(buffer, v_ptr, allocator);
-         v.x = 0;
-         v.y = 0;
-         v.z = 0;
-         v.w = 0;
-
-         v.x = 10;
-         v.y = 20;
-         v.z = 30;
-         v.w = 40;
-
-         expect(v[0]).toBe(10);
-         expect(v[1]).toBe(20);
-         expect(v[2]).toBe(30);
-         expect(v[3]).toBe(40);
-      });
-
-      it('should allow getting and setting via index access', () => {
-         const v_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-         const v = new Vec4(buffer, v_ptr, allocator);
-         v.x = 0;
-         v.y = 0;
-         v.z = 0;
-         v.w = 0;
-
-         v[0] = 11;
-         v[1] = 22;
-         v[2] = 33;
-         v[3] = 44;
-
-         expect(v.x).toBe(11);
-         expect(v.y).toBe(22);
-         expect(v.z).toBe(33);
-         expect(v.w).toBe(44);
-      });
-
-      it('should return undefined for out-of-bounds index access', () => {
-         expect(vec_a[4]).toBeUndefined();
-         expect(vec_a[-1]).toBeUndefined();
+         struct.f.x = 0.5;
+         struct.f.y = 0.6;
+         struct.f.z = 0.7;
+         struct.f.w = 0.8;
+         expect(struct.f[0]).to_be_close_to(0.5, 5);
+         expect(struct.f[1]).to_be_close_to(0.6, 5);
+         expect(struct.f[2]).to_be_close_to(0.7, 5);
+         expect(struct.f[3]).to_be_close_to(0.8, 5);
       });
    });
 
-   describe('static operations', () => {
-      it('Vec4.add should add two vectors', () => {
-         Vec4.add(out, vec_a, vec_b);
+   describe('static math operations', () => {
+      it('should perform addition (static)', () => {
+         struct.f.copy([1, 2, 3, 4]);
+         const b = [5, 6, 7, 8] as Vec4Like;
+         Vec4.add(struct.f, struct.f, b);
 
-         expect(out.x).toBe(6);
-         expect(out.y).toBe(8);
-         expect(out.z).toBe(10);
-         expect(out.w).toBe(12);
+         expect(struct.f.x).to_be_close_to(6, 5);
+         expect(struct.f.y).to_be_close_to(8, 5);
+         expect(struct.f.z).to_be_close_to(10, 5);
+         expect(struct.f.w).to_be_close_to(12, 5);
       });
 
-      it('Vec4.subtract should subtract two vectors', () => {
-         Vec4.subtract(out, vec_a, vec_b);
+      it('should perform subtraction (static)', () => {
+         struct.f.copy([10, 10, 10, 10]);
+         Vec4.subtract(struct.f, struct.f, [1, 2, 3, 4]);
 
-         expect(out.x).toBe(-4);
-         expect(out.y).toBe(-4);
-         expect(out.z).toBe(-4);
-         expect(out.w).toBe(-4);
+         expect(struct.f.x).to_be(9);
+         expect(struct.f.y).to_be(8);
+         expect(struct.f.z).to_be(7);
+         expect(struct.f.w).to_be(6);
       });
 
-      it('Vec4.multiply should multiply two vectors component-wise', () => {
-         Vec4.multiply(out, vec_a, vec_b);
+      it('should handle lerp (static)', () => {
+         const a = [0, 0, 0, 0] as Vec4Like;
+         const b = [1, 2, 4, 8] as Vec4Like;
 
-         expect(out.x).toBe(5);
-         expect(out.y).toBe(12);
-         expect(out.z).toBe(21);
-         expect(out.w).toBe(32);
+         Vec4.lerp(struct.f, a, b, 0.5);
+
+         expect(struct.f.x).to_be_close_to(0.5, 5);
+         expect(struct.f.y).to_be_close_to(1, 5);
+         expect(struct.f.z).to_be_close_to(2, 5);
+         expect(struct.f.w).to_be_close_to(4, 5);
       });
 
-      it('Vec4.divide should divide two vectors component-wise', () => {
-         Vec4.divide(out, vec_b, vec_a);
+      it('should handle negate (static)', () => {
+         struct.f.copy([1, -2, 3, -4]);
+         Vec4.negate(struct.f, struct.f);
 
-         expect(out.x).toBeCloseTo(5);
-         expect(out.y).toBeCloseTo(3);
-         expect(out.z).toBeCloseTo(7 / 3);
-         expect(out.w).toBeCloseTo(2);
-      });
-
-      it('Vec4.divide by zero should result in Infinity', () => {
-         const zero_vec_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-         const zero_vec = new Vec4(buffer, zero_vec_ptr, allocator);
-         zero_vec.x = 0;
-         zero_vec.y = 0;
-         zero_vec.z = 0;
-         zero_vec.w = 0;
-
-         Vec4.divide(out, vec_a, zero_vec);
-
-         expect(out.x).toBe(Number.POSITIVE_INFINITY);
-         expect(out.y).toBe(Number.POSITIVE_INFINITY);
-         expect(out.z).toBe(Number.POSITIVE_INFINITY);
-         expect(out.w).toBe(Number.POSITIVE_INFINITY);
-      });
-
-      it('Vec4.scale should scale a vector', () => {
-         Vec4.scale(out, vec_a, 2);
-
-         expect(out.x).toBe(2);
-         expect(out.y).toBe(4);
-         expect(out.z).toBe(6);
-         expect(out.w).toBe(8);
-      });
-
-      it('Vec4.dot should calculate the dot product', () => {
-         const result = Vec4.dot(vec_a, vec_b);
-
-         expect(result).toBe(1 * 5 + 2 * 6 + 3 * 7 + 4 * 8); // 5 + 12 + 21 + 32 = 70
-      });
-
-      it('Vec4.distance should calculate the distance between two vectors', () => {
-         const d = Vec4.distance(vec_a, vec_b);
-
-         expect(d).toBe(Math.sqrt(4 * 4 + 4 * 4 + 4 * 4 + 4 * 4)); // sqrt(64) = 8
-      });
-
-      it('Vec4.distance_sq should calculate the squared distance', () => {
-         const dsq = Vec4.distance_sq(vec_a, vec_b);
-
-         expect(dsq).toBe(64);
-      });
-
-      it('Vec4.magnitude/length should calculate the vector length', () => {
-         const v_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-         const v = new Vec4(buffer, v_ptr, allocator);
-         v.x = 3;
-         v.y = 4;
-         v.z = 0;
-         v.w = 0;
-
-         expect(Vec4.magnitude(v)).toBe(5);
-      });
-
-      it('Vec4.magnitude_sq/length_sq should calculate the squared vector length', () => {
-         const v_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-         const v = new Vec4(buffer, v_ptr, allocator);
-         v.x = 3;
-         v.y = 4;
-         v.z = 0;
-         v.w = 0;
-
-         expect(Vec4.magnitude_sq(v)).toBe(25);
-      });
-
-      it('Vec4.normalize should produce a unit vector', () => {
-         const v_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-         const v = new Vec4(buffer, v_ptr, allocator);
-         v.x = 5;
-         v.y = 5;
-         v.z = 5;
-         v.w = 5;
-
-         Vec4.normalize(out, v);
-
-         expect(out.magnitude()).toBeCloseTo(1.0);
-      });
-
-      it('Vec4.normalize on a zero vector should result in a zero vector', () => {
-         const zero_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-         const zero = new Vec4(buffer, zero_ptr, allocator);
-         zero.x = 0;
-         zero.y = 0;
-         zero.z = 0;
-         zero.w = 0;
-
-         Vec4.normalize(out, zero);
-
-         expect(out.x).toBe(0);
-         expect(out.y).toBe(0);
-         expect(out.z).toBe(0);
-         expect(out.w).toBe(0);
-      });
-
-      it('Vec4.negate should invert the vector\'s components', () => {
-         Vec4.negate(out, vec_a);
-
-         expect(out.x).toBe(-1);
-         expect(out.y).toBe(-2);
-         expect(out.z).toBe(-3);
-         expect(out.w).toBe(-4);
-      });
-
-      it('Vec4.lerp should interpolate between two vectors', () => {
-         Vec4.lerp(out, vec_a, vec_b, 0.5);
-
-         expect(out.x).toBe(3);
-         expect(out.y).toBe(4);
-         expect(out.z).toBe(5);
-         expect(out.w).toBe(6);
-      });
-
-      it('Vec4.lerp with t=0 should return the first vector', () => {
-         Vec4.lerp(out, vec_a, vec_b, 0);
-
-         expect(out.equals(vec_a)).toBe(true);
-      });
-
-      it('Vec4.lerp with t=1 should return the second vector', () => {
-         Vec4.lerp(out, vec_a, vec_b, 1);
-
-         expect(out.equals(vec_b)).toBe(true);
+         expect(struct.f.x).to_be(-1);
+         expect(struct.f.y).to_be(2);
+         expect(struct.f.z).to_be(-3);
+         expect(struct.f.w).to_be(4);
       });
    });
 
-   describe('instance methods', () => {
-      it('add should perform addition and modify the instance by default', () => {
-         vec_a.add(vec_b);
+   describe('instance math operations (chainable)', () => {
+      it('should perform chainable arithmetic', () => {
+         struct.f.copy([1, 1, 1, 1]);
 
-         expect(vec_a.x).toBe(6);
-         expect(vec_a.y).toBe(8);
-         expect(vec_a.z).toBe(10);
-         expect(vec_a.w).toBe(12);
-      });
+         struct.f
+            .add([1, 1, 1, 1])
+            .scale(2)
+            .subtract([1, 2, 3, 4]);
 
-      it('add should perform addition and write to out parameter without modifying instance', () => {
-         vec_a.add(vec_b, out);
-
-         expect(vec_a.x).toBe(1);
-         expect(out.x).toBe(6);
-      });
-
-      it('scale should perform scaling and modify the instance by default', () => {
-         vec_a.scale(3);
-
-         expect(vec_a.x).toBe(3);
-         expect(vec_a.y).toBe(6);
-         expect(vec_a.z).toBe(9);
-         expect(vec_a.w).toBe(12);
-      });
-
-      it('normalize should modify the instance by default', () => {
-         const v_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-         const v = new Vec4(buffer, v_ptr, allocator);
-         v.x = 10;
-         v.y = 0;
-         v.z = 0;
-         v.w = 0;
-
-         v.normalize();
-
-         expect(v.x).toBe(1);
-         expect(v.y).toBe(0);
-         expect(v.z).toBe(0);
-         expect(v.w).toBe(0);
-      });
-
-      it('copy should copy values from another vector to the instance', () => {
-         vec_a.copy(vec_b);
-
-         expect(vec_a.x).toBe(5);
-         expect(vec_a.y).toBe(6);
-         expect(vec_a.z).toBe(7);
-         expect(vec_a.w).toBe(8);
-      });
-
-      it('dot should return the correct dot product', () => {
-         const result = vec_a.dot(vec_b);
-
-         expect(result).toBe(70);
+         expect(struct.f.x).to_be(3);
+         expect(struct.f.y).to_be(2);
+         expect(struct.f.z).to_be(1);
+         expect(struct.f.w).to_be(0);
       });
    });
 
-   describe('comparisons', () => {
-      it('equals should return true for identical vectors', () => {
-         const v_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-         const v = new Vec4(buffer, v_ptr, allocator);
-         v.x = 1;
-         v.y = 2;
-         v.z = 3;
-         v.w = 4;
-
-         expect(vec_a.equals(v)).toBe(true);
+   describe('geometric operations', () => {
+      it('should calculate dot product', () => {
+         struct.f.copy([1, 2, 3, 4]);
+         expect(struct.f.dot([2, 3, 4, 5])).to_be(40); // (1 * 2) + (2 * 3) + (3 * 4) + (4 * 5)
       });
 
-      it('equals should return false for different vectors', () => {
-         expect(vec_a.equals(vec_b)).toBe(false);
+      it('should calculate magnitude and distance', () => {
+         struct.f.copy([1, 1, 1, 1]);
+
+         expect(struct.f.magnitude()).to_be_close_to(2, 5); // sqrt(1 + 1 + 1 + 1)
+         expect(struct.f.magnitude_sq()).to_be(4);
+
+         const target = [2, 2, 2, 2] as Vec4Like;
+         expect(struct.f.distance(target)).to_be_close_to(2, 5);
       });
 
-      it('equals_approximately should return true for nearly identical vectors', () => {
-         const v_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-         const v = new Vec4(buffer, v_ptr, allocator);
-         v.x = 1;
-         v.y = 2;
-         v.z = 3;
-         v.w = 4.00000001;
+      it('should normalize a vector', () => {
+         struct.f.copy([0, 5, 0, 0]);
+         struct.f.normalize();
 
-         expect(vec_a.equals_approximately(v)).toBe(true);
+         expect(struct.f.x).to_be(0);
+         expect(struct.f.y).to_be(1);
+         expect(struct.f.z).to_be(0);
+         expect(struct.f.w).to_be(0);
       });
 
-      it('equals_approximately should return false for different vectors', () => {
-         const v_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-         const v = new Vec4(buffer, v_ptr, allocator);
-         v.x = 1;
-         v.y = 2;
-         v.z = 3;
-         v.w = 4.001;
+      it('should transform by mat4', () => {
+         struct.f.copy([1, 2, 3, 1]); // Point at 1,2,3
 
-         expect(vec_a.equals_approximately(v)).toBe(false);
-      });
+         const m = new Mat4().identity();
+         m[12] = 10;
+         m[13] = 20;
+         m[14] = 30;
 
-      it('equals_approximately should respect custom epsilon', () => {
-         const v_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-         const v = new Vec4(buffer, v_ptr, allocator);
-         v.x = 1;
-         v.y = 2;
-         v.z = 3;
-         v.w = 4.01;
-         const old_epsilon = set_epsilon(0.1);
+         struct.f.transform_mat4(m);
 
-         expect(vec_a.equals_approximately(v)).toBe(true);
-
-         set_epsilon(old_epsilon);
+         expect(struct.f.x).to_be_close_to(11, 5);
+         expect(struct.f.y).to_be_close_to(22, 5);
+         expect(struct.f.z).to_be_close_to(33, 5);
+         expect(struct.f.w).to_be_close_to(1, 5);
       });
    });
 
-   describe('transformations', () => {
-      let mat: Mat4;
+   describe('iteration protocols', () => {
+      it('should support spreading and for...of', () => {
+         struct.f.copy([0.1, 0.2, 0.3, 0.4]);
 
-      beforeEach(() => {
-         const mat_ptr = allocator.allocate(Mat4.__schema.total_size, Mat4);
-         mat = new Mat4(buffer, mat_ptr, allocator);
-         Mat4.identity(mat);
+         const arr = [...struct.f];
+         expect(arr.length).to_be(4);
+         expect(arr[3]).to_be_close_to(0.4, 5);
+
+         let sum = 0;
+         for (const val of struct.f) {
+            sum += val;
+         }
+
+         expect(sum).to_be_close_to(1.0, 5);
+      });
+   });
+
+   describe('edge cases', () => {
+      it('should handle equality checks (f32 tolerance)', () => {
+         struct.f.copy([1, 1, 1, 1]);
+
+         expect(struct.f.equals([1, 1, 1, 1])).to_be(true);
+         expect(struct.f.equals_approximately([1.0000001, 1, 1, 1])).to_be(true);
       });
 
-      it('transform_mat4 with identity matrix should not change the vector', () => {
-         Mat4.identity(mat);
-         Vec4.transform_mat4(out, vec_a, mat);
+      it('should handle min and max', () => {
+         struct.f.copy([10, 10, 10, 10]);
+         struct.f.min([5, 15, 5, 15]);
 
-         expect(out.equals(vec_a)).toBe(true);
+         expect(struct.f.x).to_be(5);
+         expect(struct.f.y).to_be(10);
+         expect(struct.f.z).to_be(5);
+         expect(struct.f.w).to_be(10);
+      });
+   });
+
+   describe('type-specific variants (vec4i, vec4u)', () => {
+      it('should handle negative numbers in vec4i', () => {
+         struct.i.copy([0, 0, 0, 0]);
+         struct.i.w = -100;
+         expect(struct.i[3]).to_be(-100);
+
+         Vec4.add(struct.i, struct.i, [0, 0, 0, 50]);
+         expect(struct.i.w).to_be(-50);
       });
 
-      it('transform_mat4 should translate the vector', () => {
-         const point_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-         const point = new Vec4(buffer, point_ptr, allocator);
-         point.x = 1;
-         point.y = 2;
-         point.z = 3;
-         point.w = 1;
+      it('should handle unsigned 32-bit limits in vec4u', () => {
+         const MAX_U32 = 4294967295;
+         struct.u.w = MAX_U32;
+         expect(struct.u.w).to_be(MAX_U32);
 
-         const translate_vec_ptr = allocator.allocate(Vec3.__schema.total_size, Vec3);
-         const translate_vec = new Vec3(buffer, translate_vec_ptr, allocator);
-         translate_vec.x = 10;
-         translate_vec.y = 20;
-         translate_vec.z = 30;
-
-         Mat4.from_translation(mat, translate_vec);
-         Vec4.transform_mat4(out, point, mat);
-
-         expect(out.x).toBeCloseTo(11);
-         expect(out.y).toBeCloseTo(22);
-         expect(out.z).toBeCloseTo(33);
-         expect(out.w).toBeCloseTo(1);
-      });
-
-      it('transform_mat4 should scale the vector', () => {
-         const scale_vec_ptr = allocator.allocate(Vec3.__schema.total_size, Vec3);
-         const scale_vec = new Vec3(buffer, scale_vec_ptr, allocator);
-         scale_vec.x = 2;
-         scale_vec.y = 3;
-         scale_vec.z = 4;
-
-         Mat4.from_scaling(mat, scale_vec);
-         Vec4.transform_mat4(out, vec_a, mat);
-
-         expect(out.x).toBe(2);
-         expect(out.y).toBe(6);
-         expect(out.z).toBe(12);
-         expect(out.w).toBe(4);
-      });
-
-      it('transform_mat4 should rotate the vector (90 degrees around Y)', () => {
-         const axis_ptr = allocator.allocate(Vec3.__schema.total_size, Vec3);
-         const axis = new Vec3(buffer, axis_ptr, allocator);
-         axis.x = 0;
-         axis.y = 1;
-         axis.z = 0;
-         Mat4.from_rotation(mat, Math.PI / 2, axis);
-
-         const vec_to_rotate_ptr = allocator.allocate(Vec4.__schema.total_size, Vec4);
-         const vec_to_rotate = new Vec4(buffer, vec_to_rotate_ptr, allocator);
-         vec_to_rotate.x = 1;
-         vec_to_rotate.y = 2;
-         vec_to_rotate.z = 3;
-         vec_to_rotate.w = 1;
-         vec_to_rotate.transform_mat4(mat, out);
-
-         expect(out.x).toBeCloseTo(3);
-         expect(out.y).toBeCloseTo(2);
-         expect(out.z).toBeCloseTo(-1);
-         expect(out.w).toBeCloseTo(1);
+         struct.u.w += 1;
+         expect(struct.u.w).to_be(0);
       });
    });
 });

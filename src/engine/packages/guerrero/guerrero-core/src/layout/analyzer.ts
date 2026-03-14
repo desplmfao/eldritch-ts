@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -46,8 +46,8 @@ export class SchemaAnalyzer {
    static analyze(
       layout: SchemaLayout
    ): SchemaAnalysisResult {
-      const original_padding = this.#calculate_padding(layout.properties, layout.alignment);
-      const optimal_suggestion = this.#calculate_optimal_layout(layout.properties);
+      const original_padding = this.z_$calculate_padding(layout.properties, layout.alignment);
+      const optimal_suggestion = this.z_$calculate_optimal_layout(layout.properties);
 
       return {
          original_size: layout.total_size,
@@ -57,7 +57,7 @@ export class SchemaAnalyzer {
       };
    }
 
-   static #calculate_padding(
+   static z_$calculate_padding(
       properties: readonly PropertyLayout[],
       struct_alignment: number
    ): number {
@@ -80,7 +80,7 @@ export class SchemaAnalyzer {
       return total_padding;
    }
 
-   static #calculate_optimal_layout(
+   static z_$calculate_optimal_layout(
       properties: readonly PropertyLayout[]
    ): OptimalLayoutSuggestion {
       const sorted_properties = [...properties].sort((a, b) => {
@@ -100,7 +100,7 @@ export class SchemaAnalyzer {
       }
 
       const optimal_size = align_offset(optimal_offset, max_alignment);
-      const optimal_padding = this.#calculate_padding(sorted_properties, max_alignment);
+      const optimal_padding = this.z_$calculate_padding(sorted_properties, max_alignment);
 
       return {
          suggested_property_order: sorted_properties.map(p => String(p.property_key)),

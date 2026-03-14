@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,61 +8,69 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/plugins/input/input-adapter-browser/src/ecs/plugin.ts
  */
 
-import { default_logger } from '@eldritch-engine/logger/logger';
+import { default_logger } from '@eldritch-engine/logger-core/logger';
+
+import type { IWorld } from '@eldritch-engine/ecs-core/types/world';
 
 import { Plugin } from '@eldritch-engine/ecs-core/types/plugin';
-import type { Res } from '@eldritch-engine/ecs-core/types/markers';
+import { Schedule } from '@eldritch-engine/ecs-core/types/schedule';
 
-import { ResourceInputAdapterHandle } from '@eldritch-engine/plugin-input-core/ecs/resources/input_adapter_handle';
+import { ResourceBrowserInputState } from '@self/ecs/resources/browser_input_state';
 
-import { BrowserInputAdapter } from '@self/input_adapter/index';
+import { SystemPollKeyboard } from '@self/ecs/systems/poll_keyboard';
+import { SystemPollMouse } from '@self/ecs/systems/poll_mouse';
+import { SystemPollGamepad } from '@self/ecs/systems/poll_gamepad';
+
+export interface PluginInputAdapterBrowserOptions {
+   /**
+    * if true, receiving any dom input event will immediately trigger a world subtick
+    *
+    * enables near-zero latency processing but can significantly increase cpu load
+    */
+   eager_reactive_trigger?: boolean;
+}
 
 export class PluginInputAdapterBrowser extends Plugin {
-   #adapter_instance?: BrowserInputAdapter;
+   z_$options: PluginInputAdapterBrowserOptions;
 
-   async build(
-      adapter_handle: Res<ResourceInputAdapterHandle>
-   ): Promise<boolean> {
+   constructor(
+      options: PluginInputAdapterBrowserOptions = {}
+   ) {
+      super();
+
+      this.z_$options = options;
+   }
+
+   async build(world: IWorld) {
       const logger = default_logger.get_namespaced_logger('<namespace>');
 
       if (
          typeof window === 'undefined'
          || typeof document === 'undefined'
       ) {
-         logger.error('browser input adapter cannot run in this environment');
+         logger.warn('browser input adapter cannot run in this environment (no window/document)');
 
          return true;
       }
 
-      if (adapter_handle.adapter) {
-         logger.warn('an input adapter is already set in ResourceInputAdapterHandle. skipping browser adapter setup');
+      world.resource_add_direct(
+         [ResourceBrowserInputState, { eager_reactive_trigger: this.z_$options.eager_reactive_trigger ?? false }]
+      );
 
-         return true;
-      }
+      const sys_keyboard = new SystemPollKeyboard();
+      const sys_mouse = new SystemPollMouse();
+      const sys_gamepad = new SystemPollGamepad();
 
-      try {
-         this.#adapter_instance = new BrowserInputAdapter();
-         await this.#adapter_instance.initialize();
-         adapter_handle.adapter = this.#adapter_instance;
+      await this.scheduler.system_add_multiple([
+         [Schedule.RenderPreUpdate, sys_keyboard],
+         [Schedule.RenderPreUpdate, sys_mouse],
+         [Schedule.RenderPreUpdate, sys_gamepad],
+         //
+         [Schedule.Subtick, sys_keyboard],
+         [Schedule.Subtick, sys_mouse],
+         [Schedule.Subtick, sys_gamepad],
+      ]);
 
-         logger.trace('browser input adapter initialized and set in ResourceInputAdapterHandle');
-
-         return true;
-      } catch (e) {
-         {
-            const message = 'browser input adapter cannot run in this environment';
-
-            logger.critical(message);
-            throw new Error(message, { cause: e });
-         }
-      }
-   }
-
-   override async remove(): Promise<void> {
-      if (this.#adapter_instance) {
-         await this.#adapter_instance.cleanup();
-
-         this.#adapter_instance = undefined;
-      }
+      return true;
    }
 }

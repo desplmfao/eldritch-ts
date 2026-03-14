@@ -1,6 +1,6 @@
 {
    "name": "@eldritch-engine/benchmarks",
-   "version": "0.1.0-pre.alpha.1",
+   "version": "0.1.0-pre.alpha.2",
    "private": true,
    "exports": {
       "./package.json": "./package.json",
@@ -18,15 +18,19 @@
       }
    },
    "dependencies": {
+      "@eldritch-engine/ecs-core": "workspace:*",
+      "@eldritch-engine/ecs-storage-backend-archetype": "workspace:*",
       "@eldritch-engine/guerrero-core": "workspace:*",
       "@eldritch-engine/math": "workspace:*",
       "@eldritch-engine/reflect": "workspace:*",
       "@eldritch-engine/type-utils": "workspace:*",
-      "@swc/core": "^1.13.20",
+      "@eldritch-engine/utils": "workspace:*",
+      "@swc/core": "^1.15.18",
       "mitata": "^1.0.34"
    },
    "devDependencies": {
-      "@eldritch-engine/builder": "workspace:*",
+      "@eldritch-engine/builder-core": "workspace:*",
       "@eldritch-engine/tsconfig": "workspace:*"
-   }
+   },
+   "guerrero_strategies": "aos"
 }

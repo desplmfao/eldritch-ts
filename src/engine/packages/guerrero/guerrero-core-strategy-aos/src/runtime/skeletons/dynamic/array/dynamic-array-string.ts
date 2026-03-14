@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,167 +8,191 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core-strategy-aos/src/runtime/skeletons/dynamic/array/dynamic-array-string.ts
  */
 
-import type { IView, IViewConstructor, Pointer, SchemaLayout } from '@eldritch-engine/type-utils/guerrero/index';
-import type { IGuerreroArray } from '@eldritch-engine/type-utils/guerrero/interfaces';
-
-import { TlsfAllocator } from '@eldritch-engine/guerrero-core/runtime/allocator/allocator';
-import { GLOBAL_NULL_POINTER, } from '@eldritch-engine/guerrero-core/runtime/allocator/constants';
+import type { IAllocator, IView, IViewConstructor, Pointer, SchemaLayout } from '@eldritch-engine/type-utils/guerrero/index';
 
 import { GUERRERO_SCHEMA_PLACEHOLDER } from '@eldritch-engine/guerrero-core/runtime/placeholder';
 
 import { DynamicArray } from '@self/runtime/skeletons/dynamic/array/dynamic-array';
 import { DynamicString } from '@self/runtime/skeletons/dynamic/dynamic-string';
 
-export class DynamicArrayString extends DynamicArray<DynamicString, string> implements IGuerreroArray<string> {
+import { hash_djb2 } from '@eldritch-engine/utils/hash';
 
-   static override readonly __schema: SchemaLayout = GUERRERO_SCHEMA_PLACEHOLDER;
+export class DynamicArrayString extends DynamicArray<DynamicString, string> {
+   static override readonly z_$schema: SchemaLayout = GUERRERO_SCHEMA_PLACEHOLDER;
+
+   z_$scratch_view!: DynamicString;
 
    constructor(
       buffer: ArrayBufferLike,
       byte_offset: Pointer,
-      allocator: TlsfAllocator,
+      allocator: IAllocator,
       //
-      owner_constructor?: IViewConstructor<IView>,
-      owner_allocation_ptr?: Pointer,
+      owner_constructor: IViewConstructor<IView> | undefined,
+      owner_allocation_ptr: Pointer | undefined,
       //
-      is_new_instance: boolean = false
+      is_new_instance: boolean
    ) {
-      /// #if SAFETY
-      if ((byte_offset % DynamicArrayString.__schema.alignment) !== 0) {
-         throw new Error(`${DynamicArrayString.__schema.class_ctor?.name} byte_offset ${byte_offset} is not aligned to ${DynamicArrayString.__schema.alignment}`);
-      }
-      /// #endif
-
       super(
          buffer,
          byte_offset,
          allocator,
          //
-         DynamicString,
-         //
          owner_constructor,
          owner_allocation_ptr,
          //
-         is_new_instance
+         is_new_instance,
+         //
+         DynamicString
       );
 
-      return new Proxy(this, DynamicArray.$create_proxy_handler<DynamicString, string>()) as DynamicArrayString;
+      this.z_$scratch_view = new DynamicString(
+         this.z_$allocator!.buffer,
+         0,
+         this.z_$allocator!,
+         //
+         undefined,
+         undefined,
+         //
+         false
+      );
    }
 
-   override get(
-      index: number
-   ): string | undefined {
-      const view = this.$get_element_view(index);
-
-      return view?.value;
+   get z_$s_view(): DynamicString {
+      return this.z_$scratch_view;
    }
 
-   override set(
-      index: number,
-      value: string
-   ): boolean {
-      const view = this.$get_element_view(index);
-
-      if (view) {
-         view.value = value;
-
-         return true;
-      }
-
-      return false;
-   }
-
-   override push(
-      ...values: string[]
-   ): number {
-      for (const value of values) {
-         const new_element_view = this.$push_new_slot();
-
-         new_element_view.value = value;
-      }
-
-      return this.length;
-   }
-
-   override pop(): string | undefined {
-      const current_length = this.length;
-
-      if (current_length === 0) {
+   /** @internal */
+   z_$get_element_view(index: number): DynamicString | undefined {
+      if (
+         index < 0
+         || index >= this.length
+      ) {
          return;
       }
 
-      const last_element_view = this.$get_element_view(current_length - 1)!;
-      const value = last_element_view.value;
-      last_element_view.free();
+      const elements_ptr = this.z_$get_elements_buffer_ptr();
 
-      this.$set_length(current_length - 1);
-
-      return value;
+      return new DynamicString(
+         this.z_$allocator!.buffer,
+         elements_ptr + (index * 4),
+         this.z_$allocator!,
+         //
+         this.constructor as IViewConstructor,
+         this.z_$control_block_ptr,
+         //
+         false
+      );
    }
 
-   override indexOf(
-      search_element: string,
-      from_index?: number
-   ): number {
-      const start = Math.max(from_index ?? 0, 0);
-
-      for (let i = start; i < this.length; i++) {
-         if (this.get(i) === search_element) {
-            return i;
-         }
+   get(index: number): string | undefined {
+      if (!this.has(index)) {
+         return;
       }
 
-      return -1;
+      return this.z_$read_public(index);
    }
 
-   override *[Symbol.iterator](): IterableIterator<string> {
+   set(index: number, value: string): boolean {
+      if (index >= this.length) {
+         this.length = index + 1;
+      }
+
+      this.z_$write_public(index, value);
+
+      return true;
+   }
+
+   emplace(index?: number): string {
+      if (index == null) {
+         const current_len = this.length;
+         this.length = current_len + 1;
+
+         return this.z_$read_public(current_len - 1)!;
+      }
+
+      if (index >= this.length) {
+         this.length = index + 1;
+      }
+
+      return this.z_$read_public(index)!;
+   }
+
+   z_$read_public(index: number): string | undefined {
+      const elements_ptr = this.z_$get_elements_buffer_ptr();
+
+      if (elements_ptr === 0) {
+         return;
+      }
+
+      this.z_$s_view.z_$byte_offset = elements_ptr + (index * 4);
+
+      return this.z_$s_view.value;
+   }
+
+   z_$write_public(index: number, value: string): void {
+      const elements_ptr = this.z_$get_elements_buffer_ptr();
+
+      this.z_$s_view.z_$byte_offset = elements_ptr + (index * 4);
+      this.z_$s_view.value = value;
+   }
+
+   z_$free_element_at(index: number): void {
+      const elements_ptr = this.z_$get_elements_buffer_ptr();
+
+      if (elements_ptr === 0) {
+         return;
+      }
+
+      const element_offset = elements_ptr + (index * 4);
+      this.z_$s_view.z_$byte_offset = element_offset;
+      this.z_$s_view.free();
+
+      this.z_$h_views.u32[element_offset >> 2] = 0;
+   }
+
+   z_$materialize_public(index: number): string {
+      return this.z_$read_public(index)!;
+   }
+
+   z_$hash(): number {
+      let hash = 17;
+
       for (let i = 0; i < this.length; i++) {
-         yield this.get(i)!;
+         hash = (Math.imul(31, hash) + hash_djb2(this.get(i) ?? "")) | 0;
       }
+
+      return hash;
    }
 
-   //
-   //
+   z_$equals(other: this | ArrayLike<string>): boolean {
+      if (
+         other == null
+         || typeof other.length !== 'number'
+      ) {
+         return false;
+      }
 
-   override free(): void {
-      const ptr = this.$control_block_ptr;
-
-      if (ptr === GLOBAL_NULL_POINTER) {
-         return;
+      if (this.length !== other.length) {
+         return false;
       }
 
       const len = this.length;
+      // @ts-expect-error
+      const is_other_view = typeof other.get === 'function';
 
       for (let i = 0; i < len; i++) {
-         const element = this.$get_element_view(i);
+         const a = this.get(i);
 
-         element?.free?.();
+         const b = is_other_view
+            // @ts-expect-error
+            ? other.get(i)
+            : other[i];
+
+         if (a !== b) {
+            return false;
+         }
       }
 
-      const elements_ptr = this.$get_elements_buffer_ptr();
-
-      if (elements_ptr !== GLOBAL_NULL_POINTER) {
-         this.__allocator.free(elements_ptr);
-      }
-
-      this.__allocator.free(ptr);
-
-      this.$control_block_ptr = GLOBAL_NULL_POINTER;
+      return true;
    }
-
-   override $copy_from(
-      source: this | Iterable<string>
-   ): void {
-      while (this.length > 0) {
-         this.pop();
-      }
-
-      for (const val of source) {
-         this.push(val);
-      }
-   }
-}
-
-export interface DynamicArrayString extends IGuerreroArray<string> {
-   [index: number]: string | undefined;
 }

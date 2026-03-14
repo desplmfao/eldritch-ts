@@ -2,19 +2,19 @@ name: bun test
 
 on:
    push:
-      branches: ["main"]
+      branches: ['main']
    pull_request:
-      branches: ["main"]
+      branches: ['main']
 
 jobs:
    test:
       runs-on: ubuntu-latest
       steps:
          - name: checkout
-           uses: actions/checkout@v4
+           uses: actions/checkout@v6
 
          - name: setup pnpm
-           uses: pnpm/action-setup@v3
+           uses: pnpm/action-setup@v4
            with:
               version: 10
 
@@ -24,5 +24,8 @@ jobs:
          - name: install dependencies
            run: pnpm install
 
+         - name: compile tests
+           run: BUILDTIME_SEQUENTIAL=true RUNTIME_GUERRERO_DEBUG_SCHEMA=true RUNTIME_GUERRERO_DEBUG_TLSF_STATS_ENABLED=true RUNTIME_GUERRERO_CHECK_UNREWRITTEN_ACCESS=true IS_SAFETY_ENABLED=true FORCE_COLOR=0 bun run scripts/compile_tests.ts
+
          - name: run tests
-           run: set -o pipefail; (bun scripts/compile_tests.ts && find . -path "*/tests-dist/**/*.test.*" | xargs bun test) 2>&1 | awk '{print} /all goroutines are asleep - deadlock!/ {exit 1}'
+           run: BUILDTIME_SEQUENTIAL=true RUNTIME_GUERRERO_DEBUG_SCHEMA=true RUNTIME_GUERRERO_DEBUG_TLSF_STATS_ENABLED=true RUNTIME_GUERRERO_CHECK_UNREWRITTEN_ACCESS=true IS_SAFETY_ENABLED=true FORCE_COLOR=0 bun run scripts/run_tests.ts

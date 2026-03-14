@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -75,9 +75,6 @@ export interface LocalExportInfo {
    name: string;
 }
 
-//
-//
-
 /** the base interface for all tddi metadata descriptors */
 export interface TDDIMetadata {
    /** a string literal identifying the injection type */
@@ -86,60 +83,22 @@ export interface TDDIMetadata {
    marker_type_name: string;
 }
 
-/** metadata for a resource injection */
-export interface ResMetadata extends TDDIMetadata {
-   injection_type: 'ecs:inject:resource';
-   /** the name of the resource class constructor */
-   resource_ctor: string;
-   /** whether the resource was requested as readonly */
-   is_readonly: boolean;
-}
-
-/** metadata for a component in a query */
-export interface QueryComponentInfo {
-   /** the name of the component class constructor */
-   component_ctor: string;
-   /** whether the component was requested as readonly */
-   is_readonly: boolean;
-}
-
-/** metadata for a query filter */
-export interface QueryFilterInfo {
-   /** the type of filter */
-   filter_type: 'With' | 'Without';
-   /** an array of component constructor names for the filter */
-   component_ctors: string[];
-}
-
-/** metadata for an entity query injection */
-export interface QueryMetadata extends TDDIMetadata {
-   injection_type: 'ecs:inject:query';
-   /** an ordered array of components to access */
-   components: QueryComponentInfo[];
-   /** an array of filter conditions */
-   filters: QueryFilterInfo[];
-}
-
-/** metadata for the world/commands injection */
-export interface CommandsMetadata extends TDDIMetadata {
-   injection_type: 'ecs:inject:commands';
-}
-
-/** metadata for local state injection */
-export interface LocalMetadata extends TDDIMetadata {
-   injection_type: 'ecs:inject:local';
-   /** the name of the private property on the system class that holds the state */
-   property_name: string;
-}
-
 /** stores all collected injection metadata for a single method */
 export interface MethodTDDIMetadata {
    [parameter_index: number]: TDDIMetadata;
 }
 
+/** stores collected injection metadata for class properties */
+export interface PropertyTDDIMetadata {
+   [property_name: string]: TDDIMetadata;
+}
+
 /** stores all collected metadata for a single file, mapping class name to method name to metadata */
 export interface FileTDDIMetadata {
    [class_name: string]: {
-      [method_name: string]: MethodTDDIMetadata;
+      methods: {
+         [method_name: string]: MethodTDDIMetadata;
+      };
+      properties: PropertyTDDIMetadata;
    };
 }

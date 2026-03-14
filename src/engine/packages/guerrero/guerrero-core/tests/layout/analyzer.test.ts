@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,55 +8,22 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core/tests/layout/analyzer.test.ts
  */
 
-import { describe, it, expect, beforeEach } from 'bun:test';
+import { describe, it, expect, before_each } from '@eldritch-engine/test/index';
 
-import type { MetadataClassExtracted, MetadataProperty, SchemaLayout } from '@eldritch-engine/type-utils/guerrero/index';
-import type { IBuildTimeRegistry } from '@eldritch-engine/type-utils/builder/registry';
-import type { ITypeResolver } from '@eldritch-engine/type-utils/builder/resolver';
-import type { ImportInfo } from '@eldritch-engine/type-utils/tddi/index';
+import type { MetadataClassExtracted, MetadataProperty } from '@eldritch-engine/type-utils/guerrero/index';
+import { MockBuildTimeRegistry } from '@eldritch-engine/type-utils/builder/registry';
 
 import { SchemaLayoutCalculator } from '@self/layout/calculator';
 import { SchemaAnalyzer } from '@self/layout/analyzer';
 import { TypeResolver } from '@self/layout/resolver';
 
-//
-//
-
-class MockRegistry implements IBuildTimeRegistry {
-   project_root_path: string = '';
-   source_roots: readonly string[] = [];
-   import_maps = new Map<string, Map<string, ImportInfo>>();
-   metadata = new Map<string, MetadataClassExtracted>();
-   layouts = new Map<string, SchemaLayout>();
-   aliases = new Map<string, string>();
-   tddi_marker_cache = new Map<string, boolean>();
-   enum_definitions = new Map<string, Map<string, number>>();
-   resolver: ITypeResolver = new TypeResolver(this);
-   generated_internal_views = new Map<string, { code: string; imports: Set<string> }>();
-
-   analyze_project = async () => { };
-   is_tddi_marker = async () => false;
-   get_file_origin = () => undefined;
-   get_type_origin = () => undefined;
-
-   add_layout(name: string, layout: SchemaLayout) { this.layouts.set(name, layout); }
-   get_class_metadata = (name: string) => this.metadata.get(name);
-   get_schema_layout = (name: string) => this.layouts.get(name);
-   register_type_alias = (alias: string, target: string) => this.aliases.set(alias, target);
-   get_type_alias_target = (alias: string) => this.aliases.get(alias);
-
-   clear() {
-      this.layouts.clear();
-      this.metadata.clear();
-      this.aliases.clear();
-   }
-}
+import { MockCodegenStrategy } from '@self/codegen/mock';
 
 const create_class_metadata = (
    class_name: string,
    properties_array: {
       property_key: string;
-      type: string
+      type: string;
    }[]
 ): MetadataClassExtracted => {
    const properties: MetadataProperty[] = properties_array.map(
@@ -65,98 +32,112 @@ const create_class_metadata = (
          type: p.type,
          order: index,
          start_line: 1,
+         start_column: 0,
+         start_offset: 0,
          end_line: 1,
+         end_column: 0,
+         end_offset: 0,
+         is_guerrero_wrapped: true
       })
    );
 
    return {
-      file_path: '',
+      file_path: 'mock_file.ts',
       class_name,
       properties,
       is_reflectable: true,
+      is_exported: false,
       definition_type: 'struct',
       start_line: 1,
+      start_column: 0,
+      start_offset: 0,
       end_line: 1,
+      end_column: 0,
+      end_offset: 0,
+      class_body_start: { line: 1, column: 1 },
+      class_body_start_offset: 0,
+      class_body_end: { line: 1, column: 1 },
+      class_body_end_offset: 0,
+      members: new Map()
    };
 };
 
-//
-//
-
 describe('SchemaAnalyzer', () => {
-   let mock_registry: MockRegistry;
+   let mock_registry: MockBuildTimeRegistry;
    let calculator: SchemaLayoutCalculator;
+   let mock_strategy: MockCodegenStrategy;
 
-   beforeEach(() => {
-      mock_registry = new MockRegistry();
+   before_each(() => {
+      mock_registry = new MockBuildTimeRegistry();
+      mock_strategy = new MockCodegenStrategy();
+      mock_strategy.registry = mock_registry;
+
+      mock_registry.resolver = new TypeResolver(mock_registry, mock_strategy);
+      mock_strategy.resolver = mock_registry.resolver;
+
       calculator = new SchemaLayoutCalculator(mock_registry, mock_registry.resolver);
    });
 
-   it('should correctly identify padding in a poorly ordered struct', () => {
+   it('should correctly identify padding in an unoptimized struct (now optimized by calculator)', () => {
       const meta = create_class_metadata(
-         'PoorlyOrdered',
+         'AutoOptimized',
          [
-            { property_key: 'a', type: 'u8' },  // size 1, align 1. offset 0
-            { property_key: 'b', type: 'u64' }, // size 8, align 8. needs 7 padding. offset 8
-            { property_key: 'c', type: 'u16' }, // size 2, align 2. offset 16
+            { property_key: 'a', type: 'u8' },
+            { property_key: 'b', type: 'u64' },
+            { property_key: 'c', type: 'u16' },
          ]
       );
 
-      // total before final padding = 18. final align = 8. total size = 24
-      // padding: 7 (before b) + 6 (after c) = 13
-      const layout = calculator.calculate_schema_layout('PoorlyOrdered', meta);
-      expect(layout.total_size).toBe(24);
+      const layout = calculator.calculate_schema_layout('AutoOptimized', meta);
+      expect(layout.total_size).to_be(16, 'optimized struct size');
 
       const analysis = SchemaAnalyzer.analyze(layout);
-      expect(analysis.original_padding).toBe(13);
-      expect(analysis.wasted_percentage).toBeCloseTo(13 / 24);
+      expect(analysis.original_padding).to_be(5, 'original padding calculation (16 - 11)');
+      expect(analysis.wasted_percentage).to_be_close_to(5 / 16, 2, 'wasted space percentage');
    });
 
    it('should suggest an optimal layout that reduces or maintains size', () => {
       const meta = create_class_metadata(
          'NeedsOptimizing',
          [
-            { property_key: 'a', type: 'u8' }, // 1
-            { property_key: 'b', type: 'u32' }, // 4
-            { property_key: 'c', type: 'u16' }, // 2
-            { property_key: 'd', type: 'u64' }, // 8
+            { property_key: 'a', type: 'u8' },
+            { property_key: 'b', type: 'u32' },
+            { property_key: 'c', type: 'u16' },
+            { property_key: 'd', type: 'u64' },
          ]
       );
 
       const layout = calculator.calculate_schema_layout('NeedsOptimizing', meta);
 
-      // original layout: a(1), pad(3), b(4), c(2), pad(6), d(8) -> size 24, padding 9
-      expect(layout.total_size).toBe(24);
+      expect(layout.total_size).to_be(16, 'unoptimized initial size');
 
       const analysis = SchemaAnalyzer.analyze(layout);
 
-      // optimal layout: d(8), b(4), c(2), a(1), pad(1) -> size 16, padding 1
-      expect(analysis.optimal_layout.suggested_property_order).toEqual(['d', 'b', 'c', 'a']);
-      expect(analysis.optimal_layout.optimal_size).toBe(16);
-      expect(analysis.optimal_layout.optimal_padding).toBe(1);
-      expect(analysis.optimal_layout.optimal_size).toBeLessThan(analysis.original_size);
+      expect(analysis.optimal_layout.suggested_property_order).to_equal(['d', 'b', 'c', 'a'], 'suggested property reorder (alignment descending)');
+      expect(analysis.optimal_layout.optimal_size).to_be(16, 'optimized total size');
+      expect(analysis.optimal_layout.optimal_padding).to_be(1, 'optimized padding count');
+      expect(analysis.optimal_layout.optimal_size).to_be_less_than_or_equal(analysis.original_size, 'optimized size check against original');
    });
 
    it('should identify an already optimal struct as optimal', () => {
       const meta = create_class_metadata(
          'AlreadyOptimal',
          [
-            { property_key: 'a', type: 'u64' }, // 8
-            { property_key: 'b', type: 'u32' }, // 4
-            { property_key: 'c', type: 'u16' }, // 2
-            { property_key: 'd', type: 'u8' },  // 1
+            { property_key: 'a', type: 'u64' },
+            { property_key: 'b', type: 'u32' },
+            { property_key: 'c', type: 'u16' },
+            { property_key: 'd', type: 'u8' },
          ]
       );
 
-      // layout: a(8), b(4), c(2), d(1), pad(1) -> size 16
       const layout = calculator.calculate_schema_layout('AlreadyOptimal', meta);
-      expect(layout.total_size).toBe(16);
+      expect(layout.total_size).to_be(16, 'struct total size');
 
       const analysis = SchemaAnalyzer.analyze(layout);
-      expect(analysis.original_padding).toBe(1);
-      expect(analysis.optimal_layout.optimal_size).toBe(16);
-      expect(analysis.optimal_layout.optimal_padding).toBe(1);
-      expect(analysis.optimal_layout.suggested_property_order).toEqual(['a', 'b', 'c', 'd']);
+      expect(analysis.original_padding).to_be(1, 'original padding');
+      expect(analysis.optimal_layout.optimal_size).to_be(16, 'optimized size match');
+      expect(analysis.optimal_layout.optimal_padding).to_be(1, 'optimized padding match');
+      expect(analysis.optimal_layout.suggested_property_order).to_equal(['a', 'b', 'c', 'd'], 'property order should remain same');
    });
 
    it('should handle nested structs correctly', () => {
@@ -168,53 +149,93 @@ describe('SchemaAnalyzer', () => {
          ]
       );
 
-      const nested_layout = calculator.calculate_schema_layout('Nested', nested_meta); // size 8, align 4
-      mock_registry.layouts.set('Nested', nested_layout);
+      const nested_layout = calculator.calculate_schema_layout('Nested', nested_meta);
+      mock_registry.add_layout('Nested', nested_layout);
 
       const parent_meta = create_class_metadata(
          'Parent',
          [
-            { property_key: 'a', type: 'u16' },    // size 2, align 2. offset 0
-            { property_key: 'b', type: 'Nested' }, // size 8, align 4. needs 2 pad. offset 4
+            { property_key: 'a', type: 'u16' },
+            { property_key: 'b', type: 'Nested' },
          ]
       );
 
-      // total before final padding = 12. final align = 4. total size = 12
-      // padding: 2 (before b) + 0 (final) = 2
       const layout = calculator.calculate_schema_layout('Parent', parent_meta);
-      expect(layout.total_size).toBe(12);
+      expect(layout.total_size).to_be(12, 'total size with nested struct');
 
       const analysis = SchemaAnalyzer.analyze(layout);
-      expect(analysis.original_padding).toBe(2);
-      expect(analysis.optimal_layout.suggested_property_order).toEqual(['b', 'a']);
-      expect(analysis.optimal_layout.optimal_size).toBe(12);   // b(8), a(2), pad(2) -> 12
-      expect(analysis.optimal_layout.optimal_padding).toBe(2); // no change in this case
+      expect(analysis.original_padding).to_be(2, 'padding calculation with nested');
+      expect(analysis.optimal_layout.suggested_property_order).to_equal(['b', 'a'], 'nested struct (align 4) should come before u16 (align 2)');
+      expect(analysis.optimal_layout.optimal_size).to_be(12, 'optimized size check');
+      expect(analysis.optimal_layout.optimal_padding).to_be(2, 'optimized padding check');
    });
 
    it('should treat bitfields as a single u32 for analysis', () => {
       const meta_with_bits: MetadataClassExtracted = {
-         file_path: '',
+         file_path: 'mock.ts',
          class_name: 'BitPackTest',
          properties: [
-            { property_key: 'a', type: 'u8', order: 0, start_line: 1, end_line: 1 },
-            { property_key: 'b', type: 'bool', bits: 1, order: 1, start_line: 1, end_line: 1 },
-            { property_key: 'c', type: 'u64', order: 2, start_line: 1, end_line: 1 },
+            {
+               property_key: 'a',
+               type: 'u8',
+               order: 0,
+               start_line: 1,
+               end_line: 1,
+               start_offset: 0,
+               start_column: 0,
+               end_column: 0,
+               end_offset: 0,
+               is_guerrero_wrapped: true
+            },
+            {
+               property_key: 'b',
+               type: 'bool',
+               bits: 1,
+               order: 1,
+               start_line: 1,
+               end_line: 1,
+               start_offset: 0,
+               start_column: 0,
+               end_column: 0,
+               end_offset: 0,
+               is_guerrero_wrapped: true
+            },
+            {
+               property_key: 'c',
+               type: 'u64',
+               order: 2,
+               start_line: 1,
+               end_line: 1,
+               start_column: 0,
+               start_offset: 0,
+               end_column: 0,
+               end_offset: 0,
+               is_guerrero_wrapped: true
+            },
          ],
          is_reflectable: true,
          definition_type: 'struct',
          start_line: 1,
+         start_column: 0,
+         start_offset: 0,
          end_line: 1,
+         end_column: 0,
+         end_offset: 0,
+         class_body_start: { line: 1, column: 1 },
+         class_body_start_offset: 0,
+         class_body_end: { line: 1, column: 1 },
+         class_body_end_offset: 0,
+         members: new Map(),
+         is_exported: true
       };
 
       const layout = calculator.calculate_schema_layout('BitPackTest', meta_with_bits);
-      // final: bitfield(4), a(1), pad(3), c(8) -> size 16. padding: 3
-      expect(layout.total_size).toBe(16);
+      expect(layout.total_size).to_be(16, 'bit-packed struct total size');
 
       const analysis = SchemaAnalyzer.analyze(layout);
-      expect(analysis.original_padding).toBe(3);
-      // optimal: c(8), b(4), a(1), pad(3) -> size 16
-      expect(analysis.optimal_layout.suggested_property_order).toEqual(['c', 'b', 'a']);
-      expect(analysis.optimal_layout.optimal_size).toBe(16);
-      expect(analysis.optimal_layout.optimal_padding).toBe(3);
+      expect(analysis.original_padding).to_be(3, 'original padding for bitfield mix');
+      expect(analysis.optimal_layout.suggested_property_order).to_equal(['c', 'b', 'a'], 'u64 (align 8) should come first');
+      expect(analysis.optimal_layout.optimal_size).to_be(16, 'optimized bitfield size');
+      expect(analysis.optimal_layout.optimal_padding).to_be(3, 'optimized bitfield padding');
    });
 });

@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -11,7 +11,7 @@
 import type { Pointer } from '@eldritch-engine/type-utils/guerrero/index';
 
 /** the tlsf implementation version */
-export const TLSF_VERSION = '4.0';
+export const TLSF_VERSION = '4.1';
 
 /**
  * log2 of the number of sub-divisions for each power-of-two size class
@@ -23,7 +23,7 @@ export const TLSF_VERSION = '4.0';
  * a value of 5 is a common and well-balanced choice from the original tlsf implementation, resulting in 2^5 = 32 subdivisions
  *
  * trade-offs:
- * - higher value: less wasted space per allocation (lower internal fragmentation), but more memory used by tlsf itself
+ * - higher value: less wasted space per allocation (lower internal fragmentation), but more memory used by tlsf
  * - lower value: more wasted space per allocation, but less memory used by tlsf
  */
 export const SL_INDEX_COUNT_LOG2 = 5;
@@ -199,29 +199,92 @@ export const LITTLE_ENDIAN = true;
 /**
  * the maximum value for a 32-bit unsigned integer, used for sentinel checks
  */
-export const MAX_UINT32 = 0xFFFFFFFF; // 2**32 - 1
+export const MAX_UINT32 = 0xFFFFFFFF; // (2 ** 32) - 1
 
 /**
  * the canonical null pointer value, representing no allocation or an invalid pointer
  */
-export const GLOBAL_NULL_POINTER: Pointer = 0;
+export const NULLPTR: Pointer = 0;
 
 /**
  * an internal sentinel value to represent the end of a free list
  */
 export const NULL_BLOCK_SENTINEL_OFFSET: Pointer = -1;
 
-/// #if SAFETY
+/**
+ * size in bytes of the atomic lock indicator
+ */
+export const ALLOCATOR_LOCK_SIZE = 4; // i32
+
+/** */
+export const STAT_OFFSET_POOL_TOTAL_BYTES = 0;
+/** */
+export const STAT_OFFSET_POOL_OVERHEAD_BYTES = 4;
+/** */
+export const STAT_OFFSET_PAYLOAD_BYTES_IN_USE = 8;
+/** */
+export const STAT_OFFSET_OVERHEAD_BYTES_IN_USE = 12;
+/** */
+export const STAT_OFFSET_TOTAL_BYTES_IN_USE = 16;
+/** */
+export const STAT_OFFSET_PAYLOAD_BYTES_FREE = 20;
+/** */
+export const STAT_OFFSET_OVERHEAD_BYTES_FREE = 24;
+/** */
+export const STAT_OFFSET_TOTAL_BYTES_FREE = 28;
+/** */
+export const STAT_OFFSET_NUM_ALLOCATIONS_ACTIVE = 32;
+/** */
+export const STAT_OFFSET_NUM_FREE_BLOCKS_ACTIVE = 36;
+/** */
+export const STAT_OFFSET_PEAK_PAYLOAD_BYTES_IN_USE = 40;
+/** */
+export const STAT_OFFSET_PEAK_NUM_ALLOCATIONS = 44;
+/** */
+export const STAT_OFFSET_TOTAL_ALLOCATE_CALLS = 48;
+/** */
+export const STAT_OFFSET_TOTAL_FREE_CALLS = 52;
+/** */
+export const STAT_OFFSET_TOTAL_REALLOCATE_CALLS = 56;
+/** */
+export const STAT_OFFSET_FAILED_ALLOCATE_CALLS = 60;
+/** */
+export const STAT_OFFSET_SUCCESSFUL_ALLOCATE_CALLS = 64;
+/** */
+export const STAT_OFFSET_SUCCESSFUL_FREE_CALLS = 68;
+
+/** */
+export const STATS_STRUCT_SIZE = 72;
+
+/**
+ * offset for fl_bitmap in the control block
+ */
+export const OFFSET_CONTROL_FL_BITMAP = 0;
+
+/**
+ * offset for sl_bitmap array in the control block
+ */
+export const OFFSET_CONTROL_SL_BITMAP = 4;
+
+/**
+ * offset for blocks array in the control block
+ */
+export const OFFSET_CONTROL_BLOCKS = 4 + (FL_INDEX_COUNT * 4);
+
+/**
+ * total size of the control block
+ */
+export const CONTROL_BLOCK_SIZE = OFFSET_CONTROL_BLOCKS + (FL_INDEX_COUNT * SL_INDEX_COUNT * 4);
+
+/// #if IS_SAFETY_ENABLED
 /**
  * asserts that our chosen integer sizes are within a reasonable range
  */
 function tlsf_static_assert_size_t_consistency(): void {
-   if (
-      !(
-         SIZE_T_SIZE * 8 >= 32
-         && SIZE_T_SIZE * 8 <= 64
-      )
-   ) {
+   if (!(
+      SIZE_T_SIZE * 8 >= 32
+      && SIZE_T_SIZE * 8 <= 64
+   )) {
       throw new Error('static assertion failed: size_t_size * 8 must be between 32 and 64');
    }
 }
@@ -277,11 +340,11 @@ function tlsf_static_assert_fl_index_count_positive(): void {
  * asserts that block header offsets are consistent
  */
 function tlsf_static_assert_header_offsets(): void {
-   if (OFFSET_SIZE !== OFFSET_PREV_PHYS_BLOCK + POINTER_SIZE) {
+   if (OFFSET_SIZE !== (OFFSET_PREV_PHYS_BLOCK + POINTER_SIZE)) {
       throw new Error('static assertion failed: inconsistent header offsets for size');
    }
 
-   if (MINIMAL_BLOCK_HEADER_SIZE !== OFFSET_SIZE + SIZE_T_SIZE) {
+   if (MINIMAL_BLOCK_HEADER_SIZE !== (OFFSET_SIZE + SIZE_T_SIZE)) {
       throw new Error('static assertion failed: inconsistent header offsets for minimal_block_header_size');
    }
 }

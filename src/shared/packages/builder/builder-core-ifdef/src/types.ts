@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -18,6 +18,17 @@ export interface PluginLogicSettings {
    variables?: Record<string, unknown>;
    strict?: boolean;
    expression_helpers?: Record<string, (...args: any[]) => any>;
+   /** granular rules for per-package variable overrides */
+   ifdef_rules?: IfdefFilterRule[];
+   /** name of the package currently being processed (used to match against rules) */
+   package_name?: string;
+}
+
+export interface IfdefFilterRule {
+   pattern: RegExp;
+   key: string;
+   value: unknown;
+   original_pattern: string;
 }
 
 /** represents the type of preprocessor directive token found */

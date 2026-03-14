@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,10 +8,12 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/plugins/input/input-core/src/types/input.ts
  */
 
-import type { PhysicalKey } from '@self/types/physical_keys';
-import type { DeviceId } from '@self/types/device';
+import { Reflectable } from '@eldritch-engine/guerrero-core/reflect/decorators';
+import type { t, bool, f32, f64, fixed_arr, i32, u32 } from '@eldritch-engine/type-utils/guerrero/markers';
 
-// TODO: make these classes for guerrero
+import type { PhysicalKey } from '@self/types/physical_keys';
+
+import type { ResourceInputTimingConfig } from '@self/ecs/resources/input_timing_config';
 
 /**
  * represents a logical game action
@@ -22,47 +24,101 @@ export type Action = string | number;
 
 /**
  * represents a physical input
- *
- * uses standard KeyboardEvent.code values and custom strings for mouse/other inputs
  */
 export type PhysicalInput = PhysicalKey;
 
 /** represents the state of a single game action */
-export interface ActionData {
+@Reflectable()
+export class ActionData {
    /** is the action currently considered active/pressed? (based on raw input) */
-   pressed: boolean;
+   pressed: t<bool> = false;
+
    /** was the action just pressed in the current tick? (based on raw input) */
-   just_pressed: boolean;
+   just_pressed: t<bool> = false;
+
+   /**
+    * was the action pressed at any point during the current frame accumulation?
+    *
+    * this persists across subticks and is cleared only at the start of the next major frame
+    */
+   just_pressed_latched: t<bool> = false;
+
    /** was the action just released in the current tick? (based on raw input) */
-   just_released: boolean;
+   just_released: t<bool> = false;
+
+   /**
+    * was the action released at any point during the current frame accumulation?
+    *
+    * this persists across subticks and is cleared only at the start of the next major frame
+    */
+   just_released_latched: t<bool> = false;
+
    /** the analog value of the action, 0 or 1 for buttons */
-   value: number;
+   value: t<f32> = 0;
+
    /** for paired axes */
-   axis_pair?: [number, number];
+   axis_pair!: t<fixed_arr<f32, 2>>;
+
    /** timestamp of the last event that updated this action state */
-   timestamp: number;
+   timestamp: t<f64> = 0;
+
+   /** a list of microseconds offsets from the start of the current tick for every state change that occurred during this frame */
+   subtick_offsets!: t<u32[]>;
+
    /** was the tap action triggered this tick? */
-   just_tapped: boolean;
+   just_tapped: t<bool> = false;
+
    /** was the double-tap action triggered this tick? */
-   just_double_tapped: boolean;
+   just_double_tapped: t<bool> = false;
+
    /** is the hold action currently active? */
-   is_holding: boolean;
+   is_holding: t<bool> = false;
+
    /** did the hold action begin this tick? */
-   just_started_holding: boolean;
+   just_started_holding: t<bool> = false;
+
    /** did the hold action end this tick? (release after hold duration met) */
-   just_stopped_holding: boolean;
+   just_stopped_holding: t<bool> = false;
 }
 
 /** represents a raw input event captured by an adapter */
-export interface RawInputEvent {
+@Reflectable()
+export class RawInputEvent {
    /** the physical input identifier */
-   physical_input: PhysicalInput;
+   physical_input!: t<PhysicalKey>;
+
    /** the state of the input */
-   pressed: boolean;
+   pressed: t<bool> = false;
+
    /** the analog value */
-   value: number;
+   value: t<f32> = 0;
+
    /** timestamp of the raw event */
-   timestamp: number;
+   timestamp: t<f64> = 0;
+
    /** */
-   device_id: DeviceId;
+   device_id: t<i32> = 0;
+}
+
+/** */
+export interface AxisPairBindOptions {
+   /** */
+   analog_x?: PhysicalKey;
+   /** */
+   analog_y?: PhysicalKey;
+
+   /** */
+   digital_up?: PhysicalKey;
+   /** */
+   digital_down?: PhysicalKey;
+   /** */
+   digital_left?: PhysicalKey;
+   /** */
+   digital_right?: PhysicalKey;
+}
+
+/** */
+export interface TapHoldOpts {
+   /** */
+   timing_override?: Partial<ResourceInputTimingConfig>;
 }

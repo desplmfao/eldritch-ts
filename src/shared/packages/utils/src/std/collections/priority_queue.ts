@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -14,19 +14,19 @@ export interface PriorityQueueNode<T> {
 }
 
 export class PriorityQueue<T> {
-   #heap: PriorityQueueNode<T>[] = [];
+   z_$heap: PriorityQueueNode<T>[] = [];
 
    get size(): number {
-      return this.#heap.length;
+      return this.z_$heap.length;
    }
 
    enqueue(value: T, priority: number): void {
-      this.#heap.push({
+      this.z_$heap.push({
          value,
          priority
       });
 
-      this.#bubble_up(this.#heap.length - 1);
+      this.z_$bubble_up(this.z_$heap.length - 1);
    }
 
    dequeue(): T | undefined {
@@ -34,35 +34,35 @@ export class PriorityQueue<T> {
          return;
       }
 
-      this.#swap(0, this.size - 1);
-      const { value } = this.#heap.pop()!;
+      this.z_$swap(0, this.size - 1);
+      const { value } = this.z_$heap.pop()!;
 
       if (this.size > 0) {
-         this.#sink_down(0);
+         this.z_$sink_down(0);
       }
 
       return value;
    }
 
    peek(): T | undefined {
-      return this.#heap[0]?.value;
+      return this.z_$heap[0]?.value;
    }
 
-   #bubble_up(index: number): void {
+   z_$bubble_up(index: number): void {
       while (index > 0) {
          const parent_index = Math.floor((index - 1) / 2);
 
-         if (this.#heap[parent_index]!.priority <= this.#heap[index]!.priority) {
+         if (this.z_$heap[parent_index]!.priority <= this.z_$heap[index]!.priority) {
             break;
          }
 
-         this.#swap(index, parent_index);
+         this.z_$swap(index, parent_index);
 
          index = parent_index;
       }
    }
 
-   #sink_down(index: number): void {
+   z_$sink_down(index: number): void {
       while (true) {
          let smallest = index;
 
@@ -71,25 +71,25 @@ export class PriorityQueue<T> {
 
          if (
             left < this.size
-            && this.#heap[left]!.priority < this.#heap[smallest]!.priority
+            && this.z_$heap[left]!.priority < this.z_$heap[smallest]!.priority
          ) {
             smallest = left;
          }
 
          if (
             right < this.size
-            && this.#heap[right]!.priority < this.#heap[smallest]!.priority
+            && this.z_$heap[right]!.priority < this.z_$heap[smallest]!.priority
          ) {
             smallest = right;
          }
 
          if (smallest === index) break;
-         this.#swap(index, smallest);
+         this.z_$swap(index, smallest);
          index = smallest;
       }
    }
 
-   #swap(i: number, j: number): void {
-      [this.#heap[i], this.#heap[j]] = [this.#heap[j]!, this.#heap[i]!];
+   z_$swap(i: number, j: number): void {
+      [this.z_$heap[i], this.z_$heap[j]] = [this.z_$heap[j]!, this.z_$heap[i]!];
    }
 }

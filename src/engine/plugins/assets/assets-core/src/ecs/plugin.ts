@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,7 +8,7 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/plugins/assets/assets-core/src/ecs/plugin.ts
  */
 
-import { default_logger } from '@eldritch-engine/logger/logger';
+import { default_logger } from '@eldritch-engine/logger-core/logger';
 
 import type { IWorld } from '@eldritch-engine/ecs-core/types/world';
 
@@ -19,8 +19,6 @@ import { ResourceAssetServer } from '@self/ecs/resources/asset_server';
 import { SystemProcessAssetLoads } from '@self/ecs/systems/process_asset_loads';
 
 export class PluginAssetsCore extends Plugin {
-   dependencies = [];
-
    async build(world: IWorld) {
       const logger = default_logger.get_namespaced_logger('<namespace>');
 
@@ -31,7 +29,7 @@ export class PluginAssetsCore extends Plugin {
       }
 
       await this.scheduler.system_add_multiple([
-         [Schedule.Update, new SystemProcessAssetLoads()]
+         [Schedule.RenderUpdate, new SystemProcessAssetLoads()]
       ]);
 
       return true;

@@ -1,4 +1,4 @@
-/*!
+'';/*!
  * Copyright (c) 2025-present, eldritch engine contributors
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
@@ -8,38 +8,43 @@
  * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/ecs/ecs-core/src/world.ts
  */
 
-import { default_logger, Logger } from '@eldritch-engine/logger/logger';
+import { default_logger, Logger } from '@eldritch-engine/logger-core/logger';
 
 import type { IWorld } from '@self/types/world';
-import type { IWorldStorageBackend } from '@self/types/world_storage_backend';
+import type { IWorldHistory, HistoryAccessor } from '@self/types/history';
+import type { IWorldStorageBackend, IViewOptions, QueryRequest } from '@self/types/world_storage_backend';
 
 import type { IStorage } from '@self/types/storage';
-import type { EntityId, EntitySpawnDefinition } from '@self/types/entity';
-import type { Event, EventArgs } from '@self/types/event';
+import { ENTITY_MAX_INDEX, type EntityId, type EntitySpawnDefinition } from '@self/types/entity';
 import type { Plugin, PluginConstructor } from '@self/types/plugin';
-import type { WorldEventHandler } from '@self/types/event_handler';
-import type { Component, ComponentConstructor, ComponentDependencies, ComponentDefinition } from '@self/types/component';
-import { Schedule } from '@self/types/schedule';
+import { type Component, type ComponentConstructor, type ComponentDependencies, type ComponentDefinition, MAX_COMPONENT_TYPES } from '@self/types/component';
+import type { ResourceConstructor, ResourceDefinition } from '@self/types/resource';
+import { Schedule, TickGroup } from '@self/types/schedule';
 
 import { ResourceCommandBuffer } from '@self/ecs/resources/command_buffer';
 import { ResourceRelationshipRegistry } from '@self/ecs/resources/relationship';
 import { ResourceLoopControl } from '@self/ecs/resources/loop_control';
-import { ResourceReflectionMap } from '@self/ecs/resources/reflection';
+import { ResourceEntityAllocator } from '@self/ecs/resources/entity_allocator';
 
 import {
-   ResourceCheckDependsComponent,
-   ResourceCheckDependsSystem,
    ResourceComponentEntities,
    ResourceComponentLastWriteTick,
-   ResourceComponentUpdates,
    ResourceDeltaTimeLogical,
    ResourceDeltaTimeLogicalReal,
    ResourceDeltaTimeRender,
    ResourceDeltaTimeRenderReal,
    ResourceEntitiesDeleted,
    ResourceSystemLastWriteTick,
-   ResourceWorldTick
+   ResourceWorldTick,
+   ResourceCurrentSchedule,
+   ResourceStateRegistry
 } from '@self/ecs/resources/core';
+
+import {
+   ResourceHistoryPolicy,
+   ResourceComponentHistory,
+   ResourceGlobalVersion
+} from '@self/ecs/resources/history';
 
 import {
    add_plugin,
@@ -51,54 +56,105 @@ import {
    scheduler_initialize,
    scheduler_run,
    scheduler_stop,
+   scheduler_tick,
    scheduler_update
 } from '@self/operations/scheduler';
 
-import { entity_id_iterator } from '@self/entity';
+import {
+   history_configure_component,
+   history_configure_entity,
+   history_create_accessor
+} from '@self/operations/history';
 
-import { Observer } from '@self/observer';
 import { Storage } from '@self/storage';
 import { MasterScheduler } from '@self/scheduler_master';
+import { IS_WORKER } from '@self/thread';
+
+export class WorldHistory implements IWorldHistory {
+   z_$world: World;
+
+   constructor(world: World) {
+      this.z_$world = world;
+   }
+
+   get_accessor<C extends Component>(
+      ctor: ComponentConstructor<C>
+   ): HistoryAccessor<C> | undefined {
+      return history_create_accessor(
+         this.z_$world.z_$resource_component_history,
+         this.z_$world.z_$resource_world_tick,
+         //
+         ctor
+      );
+   }
+
+   configure_component(
+      ctor: ComponentConstructor,
+      depth: number
+   ): void {
+      history_configure_component(
+         this.z_$world.z_$resource_history_policy,
+         this.z_$world.z_$resource_component_history,
+         //
+         ctor,
+         depth
+      );
+   }
+
+   configure_entity(
+      entity: EntityId,
+      ctor: ComponentConstructor,
+      depth: number
+   ): void {
+      history_configure_entity(
+         this.z_$world.z_$resource_history_policy,
+         //
+         entity,
+         ctor,
+         depth
+      );
+   }
+}
 
 export class World implements IWorld {
    initialized: boolean = false;
 
-   id_generator = entity_id_iterator();
+   storage: IStorage = new Storage();
+   plugins: Map<PluginConstructor, Plugin> = new Map();
 
-   storage: IStorage;
-   master_scheduler: MasterScheduler;
-   plugins: Map<PluginConstructor, Plugin>;
-   observer: Observer;
+   master_scheduler!: MasterScheduler;
 
    storage_backend: IWorldStorageBackend;
+   history: IWorldHistory;
 
-   z$_resource_reflection_map: ResourceReflectionMap;
-   z$_resource_command_buffer: ResourceCommandBuffer;
-   z$_resource_relationship_registry: ResourceRelationshipRegistry;
-   z$_resource_deleted_entities: ResourceEntitiesDeleted;
-   z$_resource_component_entities: ResourceComponentEntities;
-   z$_resource_component_updates: ResourceComponentUpdates;
-   z$_resource_component_last_write_tick: ResourceComponentLastWriteTick;
-   z$_resource_system_last_write_tick: ResourceSystemLastWriteTick;
-   z$_resource_world_tick: ResourceWorldTick;
-   z$_resource_loop_control: ResourceLoopControl;
-   z$_resource_delta_time_logical: ResourceDeltaTimeLogical;
-   z$_resource_delta_time_logical_real: ResourceDeltaTimeLogicalReal;
-   z$_resource_delta_time_render: ResourceDeltaTimeRender;
-   z$_resource_delta_time_render_real: ResourceDeltaTimeRenderReal;
+   z_$resource_command_buffer!: ResourceCommandBuffer;
+   z_$resource_relationship_registry!: ResourceRelationshipRegistry;
+   z_$resource_entity_allocator!: ResourceEntityAllocator;
+   z_$resource_deleted_entities!: ResourceEntitiesDeleted;
+   z_$resource_component_entities!: ResourceComponentEntities;
+   z_$resource_component_last_write_tick!: ResourceComponentLastWriteTick;
+   z_$resource_system_last_write_tick!: ResourceSystemLastWriteTick;
+   z_$resource_world_tick!: ResourceWorldTick;
+   z_$resource_loop_control!: ResourceLoopControl;
+   z_$resource_delta_time_logical!: ResourceDeltaTimeLogical;
+   z_$resource_delta_time_logical_real!: ResourceDeltaTimeLogicalReal;
+   z_$resource_delta_time_render!: ResourceDeltaTimeRender;
+   z_$resource_delta_time_render_real!: ResourceDeltaTimeRenderReal;
+   z_$resource_current_schedule!: ResourceCurrentSchedule;
+   z_$resource_history_policy!: ResourceHistoryPolicy;
+   z_$resource_component_history!: ResourceComponentHistory;
+   z_$resource_global_version!: ResourceGlobalVersion;
+   z_$resource_state_registry!: ResourceStateRegistry;
 
    constructor(
       options: {
          /** */
          storage_backend: IWorldStorageBackend,
-         /** custom id generator for entities */
-         id_generator?: IterableIterator<EntityId>;
          /** */
          logger_options?: Logger['options'];
       }
    ) {
-      this.storage = new Storage();
-      this.plugins = new Map();
+      const logger = default_logger.get_namespaced_logger('<namespace>');
 
       this.storage_backend = options.storage_backend;
 
@@ -106,85 +162,61 @@ export class World implements IWorld {
          default_logger.options = {
             ...default_logger.options,
             ...options.logger_options
-         }
+         };
       }
 
-      const logger = default_logger.get_namespaced_logger('<namespace>');
-
-      logger.trace('initializing world...');
-
-      if (options?.id_generator) {
-         this.id_generator = options.id_generator;
-      }
-
-      this.storage.set(ResourceCheckDependsComponent, new ResourceCheckDependsComponent());
-      this.storage.set(ResourceCheckDependsSystem, new ResourceCheckDependsSystem());
-
-      this.storage.set(ResourceLoopControl, new ResourceLoopControl());
-      this.z$_resource_loop_control = this.storage.get(ResourceLoopControl)!;
-
-      this.storage.set(ResourceDeltaTimeLogical, new ResourceDeltaTimeLogical());
-      this.z$_resource_delta_time_logical = this.storage.get(ResourceDeltaTimeLogical)!;
-
-      this.storage.set(ResourceDeltaTimeLogicalReal, new ResourceDeltaTimeLogicalReal());
-      this.z$_resource_delta_time_logical_real = this.storage.get(ResourceDeltaTimeLogicalReal)!;
-
-      this.storage.set(ResourceDeltaTimeRender, new ResourceDeltaTimeRender());
-      this.z$_resource_delta_time_render = this.storage.get(ResourceDeltaTimeRender)!;
-
-      this.storage.set(ResourceDeltaTimeRenderReal, new ResourceDeltaTimeRenderReal());
-      this.z$_resource_delta_time_render_real = this.storage.get(ResourceDeltaTimeRenderReal)!;
-
-      this.storage.set(ResourceCommandBuffer, new ResourceCommandBuffer());
-      this.z$_resource_command_buffer = this.storage.get(ResourceCommandBuffer)!;
-
-      this.storage.set(ResourceRelationshipRegistry, new ResourceRelationshipRegistry());
-      this.z$_resource_relationship_registry = this.storage.get(ResourceRelationshipRegistry)!;
-
-      this.storage.set(ResourceEntitiesDeleted, new ResourceEntitiesDeleted());
-      this.z$_resource_deleted_entities = this.storage.get(ResourceEntitiesDeleted)!;
-
-      this.storage.set(ResourceComponentEntities, new ResourceComponentEntities());
-      this.z$_resource_component_entities = this.storage.get(ResourceComponentEntities)!;
-
-      this.storage.set(ResourceComponentUpdates, new ResourceComponentUpdates());
-      this.z$_resource_component_updates = this.storage.get(ResourceComponentUpdates)!;
-
-      this.storage.set(ResourceComponentLastWriteTick, new ResourceComponentLastWriteTick());
-      this.z$_resource_component_last_write_tick = this.storage.get(ResourceComponentLastWriteTick)!;
-
-      this.storage.set(ResourceSystemLastWriteTick, new ResourceSystemLastWriteTick());
-      this.z$_resource_system_last_write_tick = this.storage.get(ResourceSystemLastWriteTick)!;
-
-      this.storage.set(ResourceWorldTick, new ResourceWorldTick());
-      this.z$_resource_world_tick = this.storage.get(ResourceWorldTick)!;
-
-      this.storage.set(ResourceReflectionMap, new ResourceReflectionMap());
-      this.z$_resource_reflection_map = this.storage.get(ResourceReflectionMap)!;
-
-      this.master_scheduler = new MasterScheduler(this);
+      logger.trace(`initializing world... (is_worker: ${IS_WORKER})`);
 
       this.storage_backend.initialize?.(this);
 
-      this.observer = new Observer(this);
+      this.z_$resource_loop_control = this.storage.get(ResourceLoopControl)!;
+      this.z_$resource_delta_time_logical = this.storage.get(ResourceDeltaTimeLogical)!;
+      this.z_$resource_delta_time_logical_real = this.storage.get(ResourceDeltaTimeLogicalReal)!;
+      this.z_$resource_delta_time_render = this.storage.get(ResourceDeltaTimeRender)!;
+      this.z_$resource_delta_time_render_real = this.storage.get(ResourceDeltaTimeRenderReal)!;
+      this.z_$resource_command_buffer = this.storage.get(ResourceCommandBuffer)!;
+      this.z_$resource_relationship_registry = this.storage.get(ResourceRelationshipRegistry)!;
+      this.z_$resource_entity_allocator = this.storage.get(ResourceEntityAllocator)!;
+      this.z_$resource_deleted_entities = this.storage.get(ResourceEntitiesDeleted)!;
+      this.z_$resource_component_entities = this.storage.get(ResourceComponentEntities)!;
+      this.z_$resource_component_last_write_tick = this.storage.get(ResourceComponentLastWriteTick)!;
+      this.z_$resource_system_last_write_tick = this.storage.get(ResourceSystemLastWriteTick)!;
+      this.z_$resource_world_tick = this.storage.get(ResourceWorldTick)!;
+      this.z_$resource_current_schedule = this.storage.get(ResourceCurrentSchedule)!;
+      this.z_$resource_history_policy = this.storage.get(ResourceHistoryPolicy)!;
+      this.z_$resource_component_history = this.storage.get(ResourceComponentHistory)!;
+      this.z_$resource_global_version = this.storage.get(ResourceGlobalVersion)!;
+      this.z_$resource_state_registry = this.storage.get(ResourceStateRegistry)!;
 
-      logger.trace('world initialized successfully');
+      this.master_scheduler = new MasterScheduler(this);
+      this.history = new WorldHistory(this);
 
-      /// #if DEBUG
-      default_logger.test_self();
-      /// #endif
+      this.z_$resource_entity_allocator.generations.length = ENTITY_MAX_INDEX + 1;
+      this.z_$resource_component_last_write_tick.data.length = MAX_COMPONENT_TYPES;
+      this.z_$resource_history_policy.component_policies.length = MAX_COMPONENT_TYPES;
    }
 
-   //
-   //
+   get id_generator() {
+      const alloc = this.z_$resource_entity_allocator;
+
+      return {
+         next: () => ({
+            value: alloc.allocate(),
+            done: false
+         }),
+         [Symbol.iterator]: function* () {
+            while (true) {
+               yield alloc.allocate();
+            }
+         }
+      };
+   }
 
    async add_plugin(
       plugin: Plugin
    ) {
       return await add_plugin(
          this,
-         //
-         this.z$_resource_reflection_map,
          //
          plugin
       );
@@ -200,51 +232,37 @@ export class World implements IWorld {
       );
    }
 
-   //
-   //
-
-   async subscribe<E extends Event>(
-      event: E,
-      handler_instance: WorldEventHandler<E>
-   ) {
-      const logger = default_logger.get_namespaced_logger('<namespace>');
-
-      logger.trace(`subscribing handler '${handler_instance.constructor.name}' to event '${event}'`);
-
-      return await this.observer.subscribe(event, handler_instance);
+   resource_add_defer(definition: ResourceDefinition) {
+      this.storage_backend.resource_add_defer(definition);
    }
 
-   async unsubscribe<E extends Event>(
-      event: E,
-      index: number
+   resource_add_direct(
+      definition: ResourceDefinition,
+      options?: {
+         skip_mutation?: boolean;
+      }
    ) {
-      const logger = default_logger.get_namespaced_logger('<namespace>');
-
-      logger.trace(`removing subscription from event: '${event}' with index ${index}`);
-
-      return await this.observer.unsubscribe(event, index);
+      this.storage_backend.resource_add_direct(definition, options);
    }
 
-   async notify<E extends Event>(
-      event: E,
-      ...args: EventArgs[E]
-   ) {
-      return await this.observer.notify(event, ...args);
+   resource_remove_defer(resource_ctor: ResourceConstructor) {
+      this.storage_backend.resource_remove_defer(resource_ctor);
    }
 
-   //
-   //
+   resource_remove_direct(resource_ctor: ResourceConstructor): boolean {
+      return this.storage_backend.resource_remove_direct(resource_ctor);
+   }
 
-   entity_spawn_defer(
-      definition: EntitySpawnDefinition
+   entity_spawn_defer<T extends Component[]>(
+      definition: EntitySpawnDefinition<T>
    ) {
       return this.storage_backend.entity_spawn_defer(
          definition
       );
    }
 
-   async entity_spawn_direct(
-      definition: EntitySpawnDefinition,
+   async entity_spawn_direct<T extends Component[]>(
+      definition: EntitySpawnDefinition<T>,
       parent_id?: EntityId
    ) {
       return await this.storage_backend.entity_spawn_direct(
@@ -270,7 +288,7 @@ export class World implements IWorld {
    ) {
       return await this.storage_backend.entity_delete_multiple_direct(
          entities_to_delete
-      )
+      );
    }
 
    async entity_delete_direct(
@@ -284,19 +302,19 @@ export class World implements IWorld {
    }
 
    entity_find_direct(
-      component_names: string[]
+      component_ctors: ComponentConstructor[]
    ) {
       return this.storage_backend.entity_find_direct(
-         component_names
+         component_ctors
       );
    }
 
    entity_find_multiple_direct(
-      component_names: string[]
+      component_ctors: ComponentConstructor[]
    ) {
       return this.storage_backend.entity_find_multiple_direct(
-         component_names
-      )
+         component_ctors
+      );
    }
 
    entity_is_alive(
@@ -333,37 +351,53 @@ export class World implements IWorld {
       );
    }
 
-   async *entity_view(
-      options: {
-         with?: string[];
-         without?: string[];
-      } = {}
-   ): AsyncIterableIterator<EntityId> {
-      yield* this.storage_backend.entity_view(
+   entity_view(
+      options: IViewOptions = {}
+   ): IterableIterator<EntityId> {
+      return this.storage_backend.entity_view(
          options
       );
    }
 
-   //
-   //
+   entity_each(
+      callback: (entity_id: EntityId) => void | boolean,
+      options: IViewOptions = {}
+   ): void {
+      this.storage_backend.entity_each(
+         callback,
+         //
+         options
+      );
+   }
+
+   async entity_each_async(
+      callback: (entity_id: EntityId) => Promise<void | boolean> | void | boolean,
+      options: IViewOptions = {}
+   ): Promise<void> {
+      await this.storage_backend.entity_each_async(
+         callback,
+         //
+         options
+      );
+   }
 
    component_has(
       entity_id: EntityId,
-      component_name: string
+      component_ctor: ComponentConstructor
    ) {
       return this.storage_backend.component_has(
          entity_id,
-         component_name
+         component_ctor
       );
    }
 
    component_has_multiple(
       entity_id: EntityId,
-      component_names: string[]
+      component_ctors: ComponentConstructor[]
    ) {
       return this.storage_backend.component_has_multiple(
          entity_id,
-         component_names
+         component_ctors
       );
    }
 
@@ -371,19 +405,9 @@ export class World implements IWorld {
       entity_id: EntityId,
       component_ctor: C
    ): InstanceType<C> | undefined {
-      return this.storage_backend.component_get<InstanceType<C>>(
+      return this.storage_backend.component_get(
          entity_id,
-         component_ctor.name
-      );
-   }
-
-   component_get_from_name<C extends Component>(
-      entity_id: EntityId,
-      component_name: string
-   ): C | undefined {
-      return this.storage_backend.component_get<C>(
-         entity_id,
-         component_name
+         component_ctor as unknown as ComponentConstructor<InstanceType<C>>
       );
    }
 
@@ -393,31 +417,19 @@ export class World implements IWorld {
    ): {
          [K in keyof CC]: InstanceType<CC[K]> | undefined
       } {
-      const names = component_ctors.map(c => c.name);
-
       return this.storage_backend.component_get_multiple<{
          [K in keyof CC]: InstanceType<CC[K]>
       }>(
          entity_id,
-         names
+         component_ctors
       );
    }
 
-   component_get_from_name_multiple<CC extends Component[]>(
-      entity_id: EntityId,
-      component_names: string[]
-   ): {
-         [K in keyof CC]: CC[K] | undefined
-      } {
-      return this.storage_backend.component_get_multiple(
-         entity_id,
-         component_names
-      ) as CC;
-   }
-
-   component_add_multiple_defer(
+   component_add_multiple_defer<T extends Component[]>(
       entity: EntityId,
-      component_definitions: ComponentDefinition[]
+      component_definitions: {
+         [K in keyof T]: ComponentDefinition<T[K]>
+      }
    ) {
       return this.storage_backend.component_add_multiple_defer(
          entity,
@@ -425,11 +437,13 @@ export class World implements IWorld {
       );
    }
 
-   async component_add_multiple_direct(
+   async component_add_multiple_direct<T extends Component[]>(
       entity: EntityId,
-      component_definitions: ComponentDefinition[]
+      component_definitions: {
+         [K in keyof T]: ComponentDefinition<T[K]>
+      }
    ) {
-      return this.storage_backend.component_add_multiple_direct(
+      return await this.storage_backend.component_add_multiple_direct(
          entity,
          component_definitions
       );
@@ -437,26 +451,26 @@ export class World implements IWorld {
 
    component_remove_multiple_defer(
       entity: EntityId,
-      names: string[]
+      component_ctors: ComponentConstructor[]
    ) {
       return this.storage_backend.component_remove_multiple_defer(
          entity,
-         names
-      )
+         component_ctors
+      );
    }
 
    async component_remove_multiple_direct(
       entity: EntityId,
-      component_names_to_remove: string[],
+      component_ctors_to_remove: ComponentConstructor[],
    ) {
       return this.storage_backend.component_remove_multiple_direct(
          entity,
-         component_names_to_remove
+         component_ctors_to_remove
       );
    }
 
    component_validate_dependencies(
-      final_names: Set<string>,
+      final_names: Set<number>,
       dependencies?: ComponentDependencies,
       entity_id?: EntityId
    ) {
@@ -468,10 +482,10 @@ export class World implements IWorld {
    }
 
    component_is_registered(
-      name: string
+      ctor: ComponentConstructor
    ) {
       return this.storage_backend.component_is_registered(
-         name
+         ctor
       );
    }
 
@@ -485,13 +499,10 @@ export class World implements IWorld {
       );
    }
 
-   async *component_view<CC extends ComponentConstructor[]>(
-      component_names: string[],
-      options: {
-         with?: string[];
-         without?: string[];
-      } = {}
-   ): AsyncIterableIterator<
+   component_view<CC extends ComponentConstructor[]>(
+      components: (ComponentConstructor | QueryRequest)[],
+      options: IViewOptions = {}
+   ): IterableIterator<
       [
          EntityId,
          {
@@ -499,37 +510,163 @@ export class World implements IWorld {
          }
       ]
    > {
-      yield* this.storage_backend.component_view(
-         component_names,
+      return this.storage_backend.component_view(
+         components,
          options
       );
    }
 
-   //
-   //
+   component_each<CC extends ComponentConstructor[]>(
+      components: (ComponentConstructor | QueryRequest)[],
+      callback: (entity_id: EntityId, ...components: { [K in keyof CC]: InstanceType<CC[K]> }) => void | boolean,
+      options: IViewOptions = {}
+   ): void {
+      this.storage_backend.component_each(
+         components,
+         callback,
+         options
+      );
+   }
+
+   async component_each_async<CC extends ComponentConstructor[]>(
+      components: (ComponentConstructor | QueryRequest)[],
+      callback: (entity_id: EntityId, ...components: { [K in keyof CC]: InstanceType<CC[K]> }) => Promise<void | boolean> | void | boolean,
+      options: IViewOptions = {}
+   ): Promise<void> {
+      await this.storage_backend.component_each_async(
+         components,
+         callback,
+         options
+      );
+   }
+
+   state_in(
+      state_id: number,
+      value: number
+   ): boolean {
+      return this.storage_backend.state_in(
+         state_id,
+         value
+      );
+   }
+
+   state_just_entered(
+      state_id: number,
+      value: number
+   ): boolean {
+      return this.storage_backend.state_just_entered(
+         state_id,
+         value
+      );
+   }
+
+   state_just_exited(
+      state_id: number,
+      value: number
+   ): boolean {
+      return this.storage_backend.state_just_exited(
+         state_id,
+         value
+      );
+   }
+
+   state_set_defer(
+      state_id: number,
+      value: number
+   ): void {
+      this.storage_backend.state_set_defer(
+         state_id,
+         value
+      );
+   }
+
+   state_set_direct(
+      state_id: number,
+      value: number
+   ): void {
+      this.storage_backend.state_set_direct(
+         state_id,
+         value
+      );
+   }
 
    async initialize() {
+      await this.storage_backend.in_scheduler_initialize?.(this);
+
       return scheduler_initialize(
-         this
+         this,
+         //
+         this.z_$resource_loop_control
+      );
+   }
+
+   // TODO: figure this out with the new no reflection codegen
+   async prewarm_queries() {
+      const logger = default_logger.get_namespaced_logger('<namespace>');
+
+      logger.trace('starting query prewarming...');
+
+      let count = 0;
+
+      /*
+      for (const plugin of this.plugins.values()) {
+         const unique_systems = plugin.scheduler.get_all_unique_systems();
+
+         for (const system of unique_systems) {
+            const update_metadata = get_injection_metadata(system, 'update');
+
+            if (update_metadata.size > 0) {
+               for (const injection of update_metadata.values()) {
+                  this.storage_backend.query_compile(requests, options);
+
+                  count++;
+               }
+            }
+         }
+      }
+      */
+
+      logger.trace(`prewarmed ${count} queries`);
+   }
+
+   async tick(
+      target?: Schedule | TickGroup,
+      delta_time?: number,
+      real_delta_time?: number
+   ) {
+      return scheduler_tick(
+         this,
+         //
+         this.z_$resource_world_tick,
+         this.z_$resource_current_schedule,
+         this.z_$resource_loop_control,
+         //
+         target,
+         delta_time,
+         real_delta_time
       );
    }
 
    async update(
       schedule: Schedule,
-      delta_time?: number
+      delta_time?: number,
+      real_delta_time?: number
    ) {
       return scheduler_update(
          this,
          //
-         this.z$_resource_reflection_map,
-         this.z$_resource_system_last_write_tick,
-         this.z$_resource_component_last_write_tick,
-         this.z$_resource_world_tick,
-         this.z$_resource_delta_time_logical,
-         this.z$_resource_delta_time_render,
+         this.z_$resource_system_last_write_tick,
+         this.z_$resource_component_last_write_tick,
+         this.z_$resource_world_tick,
+         this.z_$resource_delta_time_logical,
+         this.z_$resource_delta_time_logical_real,
+         this.z_$resource_delta_time_render,
+         this.z_$resource_delta_time_render_real,
+         this.z_$resource_current_schedule,
          // 
          schedule,
-         delta_time
+         delta_time,
+         real_delta_time
       );
    }
 
@@ -548,6 +685,8 @@ export class World implements IWorld {
    }
 
    async cleanup() {
+      await this.storage_backend.in_scheduler_cleanup?.(this);
+
       return scheduler_cleanup(
          this
       );
