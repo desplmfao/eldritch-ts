@@ -1,13 +1,3 @@
-'';/*!
- * Copyright (c) 2025-present, eldritch engine contributors
- *
- * This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/.
- *
- * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/math/src/cpu/mat4_ops.ts
- */
-
 import { EPSILON } from '@self/common';
 
 import type { Vec3Like } from '@self/cpu/vec3';

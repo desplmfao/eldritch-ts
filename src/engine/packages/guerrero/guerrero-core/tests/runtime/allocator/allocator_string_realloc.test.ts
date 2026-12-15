@@ -1,13 +1,3 @@
-'';/*!
- * Copyright (c) 2025-present, eldritch engine contributors
- *
- * This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/.
- *
- * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core/tests/runtime/allocator/allocator_string_realloc.test.ts
- */
-
 import { describe, expect, it, before_each } from '@eldritch-engine/test/index';
 
 import type { IAllocator, Pointer } from '@eldritch-engine/type-utils/guerrero/index';

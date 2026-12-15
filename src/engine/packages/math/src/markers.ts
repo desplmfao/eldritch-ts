@@ -1,13 +1,3 @@
-'';/*!
- * Copyright (c) 2025-present, eldritch engine contributors
- *
- * This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/.
- *
- * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/math/src/markers.ts
- */
-
 import type { fixed_arr, u32, i32, f32 } from '@eldritch-engine/type-utils/guerrero/markers';
 
 import type { Mat3 } from '@self/cpu/mat3';

@@ -1,13 +1,3 @@
-'';/*!
- * Copyright (c) 2025-present, eldritch engine contributors
- *
- * This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/.
- *
- * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/plugins/input/input-core-tests/src/world_input_api.ts
- */
-
 import { describe, it, expect, before_each, after_each, spy_on, type Mock } from '@eldritch-engine/test/index';
 
 import { World } from '@eldritch-engine/ecs-core/world';

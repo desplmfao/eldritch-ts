@@ -1,13 +1,3 @@
-'';/*!
- * Copyright (c) 2025-present, eldritch engine contributors
- *
- * This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/.
- *
- * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/plugins/edict/edict/src/ecs/systems/events/system_command_linker.ts
- */
-
 import { System } from '@eldritch-engine/ecs-core/types/system';
 import type { Res, EventReader } from '@eldritch-engine/ecs-core/types/markers';
 import { entity_id_none } from '@eldritch-engine/ecs-core/types/entity';

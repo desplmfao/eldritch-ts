@@ -1,13 +1,3 @@
-'';/*!
- * Copyright (c) 2025-present, eldritch engine contributors
- *
- * This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/.
- *
- * you can find this file at: https://github.com/desplmfao/eldritch/blob/main/src/engine/packages/guerrero/guerrero-core-strategy-aos/src/runtime/skeletons/dynamic/map/dynamic-map-string.ts
- */
-
 import type { IAllocator, IViewConstructor, IView, Pointer } from '@eldritch-engine/type-utils/guerrero/index';
 import type { IMemoryViews } from '@eldritch-engine/type-utils/guerrero/views';
 
